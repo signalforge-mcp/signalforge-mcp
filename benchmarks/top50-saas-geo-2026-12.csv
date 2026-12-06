@@ -1,0 +1,51 @@
+rank,domain,status,score,grade,crawler_score,llms_txt_score,schema_score,ssr_score,has_llms_txt,valid_llms_md,has_llms_full,llms_links,has_mcp_json,json_ld_types,latency_ms,notes
+1,cal.com,ok,96,A,30,23,25,18,true,true,true,53,false,3,636,
+2,cloudflare.com,ok,96,A,30,25,25,16,true,true,true,90,true,3,435,
+3,zapier.com,ok,96,A,30,23,25,18,true,true,true,96,false,5,351,
+4,atlassian.com,ok,94,A,30,23,25,16,true,true,true,101,false,4,937,
+5,monday.com,ok,94,A,30,21,25,18,true,true,false,53,true,4,713,
+6,supabase.com,ok,94,A,30,23,25,16,true,true,true,689,false,4,498,
+7,brex.com,ok,92,A,30,23,21,18,true,true,true,1202,false,1,408,
+8,gitlab.com,ok,92,A,30,19,25,18,true,true,false,56,false,4,302,
+9,hubspot.com,ok,92,A,30,19,25,18,true,true,false,224,false,4,3627,
+10,netlify.com,ok,92,A,30,19,25,18,true,true,false,27,false,5,329,
+11,notion.so,ok,92,A,30,21,25,16,true,true,false,45,true,3,455,
+12,postman.com,ok,92,A,30,25,21,16,true,true,true,91,true,2,659,
+13,stripe.com,ok,92,A,30,19,25,18,true,true,false,306,false,2,516,
+14,zendesk.com,ok,92,A,30,19,25,18,true,true,false,2056,false,5,521,
+15,datadoghq.com,ok,91,A,30,19,24,18,true,true,false,2116,false,4,448,
+16,webflow.com,ok,91,A,30,19,24,18,true,true,false,75,false,4,286,
+17,apollo.io,ok,90,A,30,19,25,16,true,true,false,206,false,2,807,
+18,asana.com,ok,90,A,30,19,25,16,true,true,false,149,false,3,537,
+19,gong.io,ok,90,A,30,19,25,16,true,true,false,107,false,4,743,
+20,intercom.com,ok,90,A,30,19,25,16,true,true,false,53,false,7,704,
+21,make.com,ok,90,A,30,19,25,16,true,true,false,70,false,3,865,
+22,mistral.ai,ok,90,A,30,19,25,16,true,true,false,61,false,2,658,
+23,plaid.com,ok,90,A,30,19,25,16,true,true,false,1469,false,2,304,
+24,rippling.com,ok,90,A,30,19,25,16,true,true,false,62,false,3,445,
+25,sentry.io,ok,90,A,30,21,21,18,true,true,false,493,true,2,705,
+26,vercel.com,ok,90,A,30,19,25,16,true,true,false,112,false,3,368,
+27,clickup.com,ok,89,A,30,23,18,18,true,true,true,50,false,1,492,
+28,okta.com,ok,88,A,30,19,21,18,true,true,false,1569,false,1,1833,
+29,twilio.com,ok,88,A,30,15,25,18,true,false,false,2087,true,2,316,llms.txt missing llmstxt.org H1 structure
+30,mongodb.com,ok,86,A,30,19,21,16,true,true,false,64,false,1,933,
+31,ramp.com,ok,86,A,30,19,21,16,true,true,false,70,false,1,891,
+32,n8n.io,ok,84,B,30,17,21,16,true,true,false,4,false,1,723,
+33,salesforce.com,ok,82,B,30,13,21,18,true,false,false,1982,false,1,2579,llms.txt missing llmstxt.org H1 structure
+34,deel.com,ok,78,B,30,23,9,16,true,true,true,55,false,0,1263,No homepage JSON-LD
+35,github.com,ok,78,B,30,23,9,16,true,true,true,117,false,0,354,No homepage JSON-LD
+36,shopify.com,ok,78,B,30,23,9,16,true,true,true,74,false,0,473,No homepage JSON-LD
+37,slack.com,ok,78,B,30,21,9,18,true,true,false,165,false,0,870,No homepage JSON-LD; serves legacy /.well-known/ai-plugin.json
+38,linear.app,ok,74,B,30,19,9,16,true,true,false,184,false,0,483,No homepage JSON-LD
+39,docker.com,ok,71,B,30,0,25,16,false,false,false,0,false,3,1014,No /llms.txt
+40,clay.com,ok,69,C,30,0,21,18,false,false,false,0,false,2,449,No /llms.txt
+41,airtable.com,ok,57,C,30,0,9,18,false,false,false,0,false,0,397,No /llms.txt; no homepage JSON-LD
+42,huggingface.co,ok,57,C,30,0,9,18,false,false,false,0,false,0,210,No /llms.txt; no homepage JSON-LD
+43,paddle.com,ok,57,C,30,0,9,18,false,false,false,0,false,0,472,No /llms.txt; no homepage JSON-LD
+44,anthropic.com,ok,55,C,30,0,9,16,false,false,false,0,false,0,501,No /llms.txt; no homepage JSON-LD
+45,figma.com,ok,55,C,18,0,21,16,false,false,false,0,false,1,764,Blocks AI training bots (GPTBot/ClaudeBot/Google-Extended/CCBot); no /llms.txt
+46,miro.com,ok,55,C,30,0,9,16,false,false,false,0,false,0,1205,No /llms.txt; no homepage JSON-LD
+47,openai.com,ok,55,C,30,0,9,16,false,false,false,0,false,0,662,No /llms.txt; no homepage JSON-LD
+,perplexity.ai,error_retryable,,,,,,,,,,,,154,HTTP 403 WAF challenge ($0 charged)
+,gusto.com,error_retryable,,,,,,,,,,,,30,HTTP 403 WAF challenge ($0 charged)
+,snowflake.com,error_retryable,,,,,,,,,,,,145,HTTP 403 WAF challenge ($0 charged)
