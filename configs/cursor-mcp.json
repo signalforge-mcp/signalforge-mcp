@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "signalforge-geo-auditor": {
+      "url": "https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer ${APIFY_API_TOKEN}"
+      }
+    },
+    "signalforge-b2b-verifier": {
+      "url": "https://signalforge-mcp--b2b-domain-verifier-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer ${APIFY_API_TOKEN}"
+      }
+    },
+    "signalforge-shopify-intel": {
+      "url": "https://signalforge-mcp--shopify-store-intel.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer ${APIFY_API_TOKEN}"
+      }
+    }
+  }
+}
