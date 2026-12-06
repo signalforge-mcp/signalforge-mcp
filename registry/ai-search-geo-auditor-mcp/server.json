@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.signalforge-mcp/ai-search-geo-auditor-mcp",
+  "title": "AI Search GEO Auditor MCP",
+  "description": "Audit AI search readiness (GEO): 0-100 score, 8 AI bots, llms.txt & JSON-LD in <2KB JSON.",
+  "repository": {
+    "url": "https://github.com/signalforge-mcp/signalforge-mcp",
+    "source": "github"
+  },
+  "version": "0.1.3",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Apify API token formatted as: Bearer <APIFY_API_TOKEN>",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
