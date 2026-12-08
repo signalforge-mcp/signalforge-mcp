@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.signalforge-mcp/pdf-to-markdown-mcp",
+  "title": "PDF to Markdown & RAG Chunks MCP",
+  "description": "Convert public PDFs & arXiv links to Markdown, per-page text, metadata & page-cited RAG chunks.",
+  "repository": {
+    "url": "https://github.com/signalforge-mcp/signalforge-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://signalforge-mcp--pdf-to-markdown-mcp.apify.actor/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Apify API token formatted as: Bearer <APIFY_API_TOKEN>",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
