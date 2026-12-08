@@ -1,0 +1,163 @@
+{
+  "name": "B2B Website Contact, Email, Tech Stack & DACH Impressum Enricher",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## B2B Domain Contact, Tech Stack & DACH Impressum Enricher\n\nBatch-enriches a list of company domains using pure HTTP (no headless browser): extracts public business emails, social profiles, pricing/hiring signals, 35+ tech stack fingerprints, and German/Austrian/Swiss *Impressum* legal entity data.\n\n### Setup (2 minutes)\n1. Get an Apify API token (free tier includes $5/mo credit): https://console.apify.com/settings/integrations\n2. Set `APIFY_API_TOKEN` in n8n environment variables.\n3. Replace the sample `domains` array in **Input Prospect Domains** (or connect Google Sheets / Airtable / HubSpot).\n4. Connect your CRM node to **Qualified Leads (Email Found)**; dead/unreachable domains automatically route to the bottom branch at `$0` retryable error cost.",
+        "height": 320,
+        "width": 440,
+        "color": 4
+      },
+      "id": "sf-b2b-note-1",
+      "name": "Setup & Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [140, -60]
+    },
+    {
+      "parameters": {},
+      "id": "sf-b2b-trigger-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 320]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "domains-arr",
+              "name": "domains",
+              "value": "={{ [\"n8n.io\", \"linear.app\", \"cal.com\"] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sf-b2b-set-2",
+      "name": "Input Prospect Domains",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [420, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/signalforge_mcp~b2b-domain-verifier-mcp/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.APIFY_API_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ domains: $json.domains, concurrency: 5 }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "sf-b2b-http-3",
+      "name": "Enrich Domains via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(({ json: d }) => {\n  const emails = d.contacts?.emails || [];\n  const socials = d.contacts?.socials || {};\n  const tech = d.techStack || [];\n  return {\n    json: {\n      domain: d.domain,\n      status: d.status,\n      hasEmail: emails.length > 0,\n      primaryEmail: emails[0] || null,\n      allEmails: emails.join(', '),\n      linkedin: socials.linkedin || null,\n      hasPricingPage: Boolean(d.signals?.hasPricingPage),\n      isHiring: Boolean(d.signals?.hasCareersPage),\n      techStack: tech.join(', '),\n      legalEntity: d.legal?.entityName || null,\n      vatId: d.legal?.vatId || null,\n    },\n  };\n});"
+      },
+      "id": "sf-b2b-code-4",
+      "name": "Flatten CRM Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "status-ok",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "has-email",
+              "leftValue": "={{ $json.hasEmail }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-b2b-if-5",
+      "name": "Qualified Lead (OK + Email)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1180, 320]
+    },
+    {
+      "parameters": {},
+      "id": "sf-b2b-noop-6",
+      "name": "Qualified Leads (Connect CRM / Sheets)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1440, 240]
+    },
+    {
+      "parameters": {},
+      "id": "sf-b2b-noop-7",
+      "name": "Needs Manual Review / No Public Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1440, 420]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Input Prospect Domains", "type": "main", "index": 0 }]]
+    },
+    "Input Prospect Domains": {
+      "main": [[{ "node": "Enrich Domains via Apify", "type": "main", "index": 0 }]]
+    },
+    "Enrich Domains via Apify": {
+      "main": [[{ "node": "Flatten CRM Fields", "type": "main", "index": 0 }]]
+    },
+    "Flatten CRM Fields": {
+      "main": [[{ "node": "Qualified Lead (OK + Email)?", "type": "main", "index": 0 }]]
+    },
+    "Qualified Lead (OK + Email)?": {
+      "main": [
+        [{ "node": "Qualified Leads (Connect CRM / Sheets)", "type": "main", "index": 0 }],
+        [{ "node": "Needs Manual Review / No Public Email", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": false }
+}
