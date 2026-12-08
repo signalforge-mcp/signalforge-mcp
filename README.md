@@ -26,7 +26,13 @@ Untruncated single-day live snapshot (`2026-12-08`) across 24 major AI labs, fin
 - **Full 24-Company Report**: [`benchmarks/top24-ai-tech-jobs-benchmark-2026-12.md`](./benchmarks/top24-ai-tech-jobs-benchmark-2026-12.md)
 - **Highlights**: **Anthropic** (`$401k` eng base median, `0.3%` entry-level) and **OpenAI** (`$356k`, `1.0%` entry-level) lead disclosed US base pay; only 3 of 24 boards explicitly tag >30% of postings strictly remote (**Linear** `93.5%`, **Coinbase** `83.4%`, **Cohere** `65.8%`; Greenhouse `unspecified_workplace_pct` separated in CSV).
 
-### 2. Top 50 B2B SaaS AI Search Readiness (GEO) Benchmark
+### 2. 20 Iconic AI Papers & Public Specs — Pure-HTTP PDF to Markdown & RAG Benchmark (874 Pages)
+Single-run pure-HTTP extraction across 16 landmark arXiv `/abs/` papers (auto-followed to PDF) + 4 direct NIST/IETF specs (`30.87s` wall time, `20/20 ok`, `0` truncated):
+- **CSV Dataset**: [`benchmarks/top20-ai-papers-specs-pdf-benchmark-2026-12.csv`](./benchmarks/top20-ai-papers-specs-pdf-benchmark-2026-12.csv)
+- **Full 20-Document Report**: [`benchmarks/top20-ai-papers-specs-pdf-benchmark-2026-12.md`](./benchmarks/top20-ai-papers-specs-pdf-benchmark-2026-12.md)
+- **Highlights**: `49.27 MiB` raw PDFs compressed to `2.42 MiB` clean Markdown (`20.4x` aggregate, up to `176.8x` on DDPM); `391,960` words and `3,122` page-cited RAG chunks (`1000/150`), including 194-page IETF RFC 9110 (`581` chunks) and 86-page DeepSeek-R1 (`3.16s`).
+
+### 3. Top 50 B2B SaaS AI Search Readiness (GEO) Benchmark
 Deterministic HTTP audit across 50 major B2B SaaS, DevTools, and AI homepages (`~11s` wall time, 47 reachable + 3 WAF 403):
 - **CSV Dataset**: [`benchmarks/top50-saas-geo-2026-12.csv`](./benchmarks/top50-saas-geo-2026-12.csv)
 - **Full 50-Domain Report**: [`benchmarks/top50-saas-geo-2026-12.md`](./benchmarks/top50-saas-geo-2026-12.md)
