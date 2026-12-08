@@ -1,5 +1,11 @@
 {
   "mcpServers": {
+    "signalforge-ats-jobs": {
+      "url": "https://signalforge-mcp--ats-jobs-scraper-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer ${APIFY_API_TOKEN}"
+      }
+    },
     "signalforge-geo-auditor": {
       "url": "https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp",
       "headers": {
