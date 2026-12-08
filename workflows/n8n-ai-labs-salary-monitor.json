@@ -1,18 +1,57 @@
 {
-  "name": "AI Labs High-Salary & Remote Jobs Daily Monitor (Greenhouse, Lever & Ashby)",
+  "name": "AI Labs High-Salary & Remote Jobs Monitor with Deduplication, AI Fit Scoring, Slack & Gmail",
   "nodes": [
     {
       "parameters": {
-        "content": "## AI Labs High-Salary & Remote Jobs Daily Monitor\n\nAutomatically tracks newly posted engineering & research roles with disclosed USD base salaries across **20 top AI labs** (OpenAI, Anthropic, Databricks, Perplexity, Harvey, Sierra, Cohere, LangChain, Replit, etc.) via official Greenhouse, Lever, and Ashby job boards.\n\n### Setup (2 minutes)\n1. Get an Apify API token (free tier includes $5/mo credit): https://console.apify.com/settings/integrations\n2. Add an environment variable `APIFY_API_TOKEN` in n8n (or replace the Authorization header in **Fetch Live AI Lab Jobs**).\n3. Customize `companyPreset`, `keywords`, `minBaseSalaryUsd`, and `postedWithinDays` in **Configure Search Criteria**.\n4. Connect your preferred delivery channel (Slack, Discord, Email, or Google Sheets) to the **True** branch of **Has Matching Roles?**.",
-        "height": 340,
-        "width": 440,
+        "content": "## AI Labs High-Salary & Remote Jobs Monitor (End-to-End)\n\nAutomatically tracks **net-new** engineering and research openings with disclosed USD base salaries across **20 top AI labs** (OpenAI, Anthropic, Databricks, Perplexity, Harvey, Sierra, Cohere, LangChain, Replit, etc.) via official Greenhouse, Lever, and Ashby job boards.\n\n### Architecture\n1. **Fetch & Deduplicate**: Calls SignalForge's pure-HTTP Apify ATS Actor, compares against a **Google Sheets** ledger of previously seen `jobKey`s, and isolates only net-new roles meeting your salary threshold.\n2. **AI Scoring & Logging**: Uses **OpenAI** (capped at top 10/day to control token cost) to score each role 1–10 against your target profile, extract comp/remote highlights, and draft a 2-sentence outreach hook, then appends results to Google Sheets.\n3. **Priority Routing**: Sends instant **Slack** alerts for high-priority matches (`fitScore >= 8`) and compiles an HTML **Gmail** daily digest of all net-new matches.\n\n### Quick Setup (4 steps)\n1. Create an **Apify Header Auth** credential (`Name: Authorization`, `Value: Bearer <YOUR_APIFY_TOKEN>` — free tier includes $5/mo credit at `console.apify.com/settings/integrations`).\n2. Connect **Google Sheets**, **OpenAI**, **Slack**, and **Gmail** credentials in n8n.\n3. Update `googleSheetId`, `slackChannel`, `digestRecipientEmail`, `minBaseSalaryUsd`, and `candidateProfile` in **Configure Search & Profile Criteria**.\n4. Click **Test workflow** once via **Manual Test Trigger**, then activate **Daily 9 AM Trigger**.",
+        "height": 420,
+        "width": 540,
         "color": 4
       },
-      "id": "sf-ats-note-1",
-      "name": "Setup & Overview",
+      "id": "sf-note-overview",
+      "name": "Overview & Setup",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [140, -60]
+      "position": [60, -280]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 1 — Fetch Live ATS Boards & Deduplicate\nPulls live official Greenhouse, Lever & Ashby job boards (zero browser/proxy), loads previously seen `jobKey`s from Google Sheets, and emits only net-new USD roles >= `minBaseSalaryUsd`.",
+        "height": 340,
+        "width": 940,
+        "color": 5
+      },
+      "id": "sf-note-stage1",
+      "name": "Stage 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [640, 140]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 2 — AI Fit Scoring & Persistent Ledger\nCaps daily LLM evaluation to top 10 net-new roles, scores role fit (1–10) with structured JSON output, merges verified salary/URL fields, and logs every new role to Google Sheets so it is never alerted twice.",
+        "height": 460,
+        "width": 1060,
+        "color": 6
+      },
+      "id": "sf-note-stage2",
+      "name": "Stage 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1620, 140]
+    },
+    {
+      "parameters": {
+        "content": "### Stage 3 — Priority Routing (Instant Slack + Daily Gmail Digest)\nRoles scoring >= 8 trigger an immediate Slack alert. Simultaneously, all net-new roles from the run are aggregated into a single formatted HTML digest sent via Gmail.",
+        "height": 440,
+        "width": 920,
+        "color": 3
+      },
+      "id": "sf-note-stage3",
+      "name": "Stage 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [2720, 140]
     },
     {
       "parameters": {
@@ -25,46 +64,78 @@
           ]
         }
       },
-      "id": "sf-ats-trigger-1",
+      "id": "sf-trigger-schedule",
       "name": "Daily 9 AM Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [180, 340]
+      "position": [160, 260]
+    },
+    {
+      "parameters": {},
+      "id": "sf-trigger-manual",
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [160, 440]
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
             {
-              "id": "preset",
+              "id": "cfg-preset",
               "name": "companyPreset",
               "value": "top-ai",
               "type": "string"
             },
             {
-              "id": "keywords",
+              "id": "cfg-keywords",
               "name": "keywords",
               "value": "={{ [\"engineer\", \"researcher\", \"ml\", \"ai\"] }}",
               "type": "array"
             },
             {
-              "id": "days",
+              "id": "cfg-days",
               "name": "postedWithinDays",
               "value": 7,
               "type": "number"
             },
             {
-              "id": "minSal",
+              "id": "cfg-minsal",
               "name": "minBaseSalaryUsd",
               "value": 250000,
               "type": "number"
+            },
+            {
+              "id": "cfg-profile",
+              "name": "candidateProfile",
+              "value": "Senior/Staff AI Systems or Applied ML Engineer (Python, TypeScript, distributed inference, LLM evaluation, agent tooling). Prefer remote or SF/NYC hybrid roles >= $250k USD base.",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sheet",
+              "name": "googleSheetId",
+              "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-slack",
+              "name": "slackChannel",
+              "value": "#ai-jobs-alerts",
+              "type": "string"
+            },
+            {
+              "id": "cfg-email",
+              "name": "digestRecipientEmail",
+              "value": "alerts@example.com",
+              "type": "string"
             }
           ]
         },
         "options": {}
       },
-      "id": "sf-ats-set-2",
-      "name": "Configure Search Criteria",
+      "id": "sf-set-config",
+      "name": "Configure Search & Profile Criteria",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [420, 340]
@@ -73,13 +144,11 @@
       "parameters": {
         "method": "POST",
         "url": "https://api.apify.com/v2/acts/signalforge_mcp~ats-jobs-scraper-mcp/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            {
-              "name": "Authorization",
-              "value": "=Bearer {{ $env.APIFY_API_TOKEN }}"
-            },
             {
               "name": "Content-Type",
               "value": "application/json"
@@ -88,39 +157,49 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ companyPreset: $json.companyPreset, keywords: $json.keywords, postedWithinDays: $json.postedWithinDays, onlyWithSalary: true, extractSalary: true, includeDescription: false, maxJobsPerCompany: 10, maxTotalJobs: 100 }) }}",
+        "jsonBody": "={{ JSON.stringify({ companyPreset: $json.companyPreset, keywords: $json.keywords, postedWithinDays: $json.postedWithinDays, onlyWithSalary: true, extractSalary: true, includeDescription: false, maxJobsPerCompany: 15, maxTotalJobs: 150 }) }}",
         "options": {
           "timeout": 90000
         }
       },
-      "id": "sf-ats-http-3",
-      "name": "Fetch Live AI Lab Jobs",
+      "id": "sf-http-ats",
+      "name": "Fetch Live AI Lab Jobs (Apify ATS)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [680, 340]
+      "position": [700, 300]
     },
     {
       "parameters": {
-        "content": "### Filtering & Digest Logic\n- Filters for USD annual base salaries whose midpoint meets `minBaseSalaryUsd` (default **$250,000**).\n- Deduplicates by `jobKey` and builds a clean Markdown digest sorted by highest base salary midpoint.",
-        "height": 140,
-        "width": 360,
-        "color": 6
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Search & Profile Criteria').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "JobsLedger"
+        },
+        "options": {}
       },
-      "id": "sf-ats-note-2",
-      "name": "Filtering Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [880, 140]
+      "id": "sf-sheets-read",
+      "name": "Read Seen Job Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "position": [940, 300]
     },
     {
       "parameters": {
-        "jsCode": "const minBase = $('Configure Search Criteria').first().json.minBaseSalaryUsd || 250000;\nconst seen = new Set();\nconst qualified = [];\n\nfor (const item of $input.all()) {\n  const j = item.json;\n  if (!j || !j.jobKey || seen.has(j.jobKey)) continue;\n  seen.add(j.jobKey);\n  const sal = j.salary;\n  if (!sal || sal.currency !== 'USD' || sal.interval !== 'year' || !sal.min || !sal.max) continue;\n  const midpoint = Math.round((sal.min + sal.max) / 2);\n  if (midpoint < minBase) continue;\n  qualified.push({\n    company: j.companyName || j.companySlug,\n    ats: j.ats,\n    title: j.title,\n    workplaceType: j.workplaceType,\n    location: j.location || 'Unspecified',\n    seniority: j.seniority,\n    salaryMinUsd: sal.min,\n    salaryMaxUsd: sal.max,\n    salaryMidpointUsd: midpoint,\n    publishedAt: j.publishedAt,\n    applyUrl: j.applyUrl || j.jobUrl,\n  });\n}\n\nqualified.sort((a, b) => b.salaryMidpointUsd - a.salaryMidpointUsd);\n\nconst lines = qualified.slice(0, 20).map((r, i) =>\n  `${i + 1}. **${r.company}** — ${r.title} ($${Math.round(r.salaryMinUsd / 1000)}k–$${Math.round(r.salaryMaxUsd / 1000)}k, ${r.workplaceType}, ${r.location}) -> ${r.applyUrl}`\n);\n\nreturn [{\n  json: {\n    matchedCount: qualified.length,\n    minBaseSalaryUsd: minBase,\n    digestMarkdown: qualified.length\n      ? `### Top ${Math.min(20, qualified.length)} AI Lab Roles (>= $${Math.round(minBase / 1000)}k USD Base)\\n\\n` + lines.join('\\n')\n      : 'No matching roles found in this window.',\n    roles: qualified,\n  },\n}];"
+        "jsCode": "const cfg = $('Configure Search & Profile Criteria').first().json;\nconst minBase = Number(cfg.minBaseSalaryUsd) || 250000;\n\nconst seenKeys = new Set();\nfor (const row of $('Read Seen Job Ledger').all()) {\n  if (row.json && typeof row.json.jobKey === 'string' && row.json.jobKey.trim()) {\n    seenKeys.add(row.json.jobKey.trim());\n  }\n}\n\nconst netNew = [];\nconst batchSeen = new Set();\n\nfor (const item of $('Fetch Live AI Lab Jobs (Apify ATS)').all()) {\n  const j = item.json;\n  if (!j || !j.jobKey || seenKeys.has(j.jobKey) || batchSeen.has(j.jobKey)) continue;\n  batchSeen.add(j.jobKey);\n\n  const sal = j.salary;\n  if (!sal || sal.currency !== 'USD' || sal.interval !== 'year' || !sal.min || !sal.max) continue;\n  const midpoint = Math.round((sal.min + sal.max) / 2);\n  if (midpoint < minBase) continue;\n\n  netNew.push({\n    jobKey: j.jobKey,\n    company: j.companyName || j.companySlug,\n    ats: j.ats,\n    title: j.title,\n    department: j.department || 'Engineering / Research',\n    workplaceType: j.workplaceType || 'unspecified',\n    location: j.location || 'Unspecified',\n    seniority: j.seniority || 'unspecified',\n    salaryMinUsd: sal.min,\n    salaryMaxUsd: sal.max,\n    salaryMidpointUsd: midpoint,\n    publishedAt: j.publishedAt || '',\n    applyUrl: j.applyUrl || j.jobUrl || '',\n    detectedAt: new Date().toISOString(),\n  });\n}\n\nnetNew.sort((a, b) => b.salaryMidpointUsd - a.salaryMidpointUsd);\n\nif (netNew.length === 0) {\n  return [{ json: { hasNewRoles: false, netNewCount: 0 } }];\n}\n\nreturn netNew.map((role) => ({\n  json: {\n    hasNewRoles: true,\n    netNewCount: netNew.length,\n    ...role,\n  },\n}));"
       },
-      "id": "sf-ats-code-4",
-      "name": "Filter by Salary & Format Digest",
+      "id": "sf-code-diff",
+      "name": "Filter Salary & Deduplicate Net-New",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [940, 340]
+      "position": [1180, 300]
     },
     {
       "parameters": {
@@ -132,12 +211,12 @@
           },
           "conditions": [
             {
-              "id": "has-roles",
-              "leftValue": "={{ $json.matchedCount }}",
-              "rightValue": 0,
+              "id": "cond-has-new",
+              "leftValue": "={{ $json.hasNewRoles }}",
+              "rightValue": true,
               "operator": {
-                "type": "number",
-                "operation": "gt"
+                "type": "boolean",
+                "operation": "equals"
               }
             }
           ],
@@ -145,57 +224,247 @@
         },
         "options": {}
       },
-      "id": "sf-ats-if-5",
-      "name": "Has Matching Roles?",
+      "id": "sf-if-hasnew",
+      "name": "Any Net-New Qualified Roles?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1200, 340]
+      "position": [1420, 300]
+    },
+    {
+      "parameters": {},
+      "id": "sf-noop-empty",
+      "name": "No New Roles Today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1680, 500]
     },
     {
       "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "out-msg",
-              "name": "notificationText",
-              "value": "={{ $json.digestMarkdown }}",
-              "type": "string"
-            },
-            {
-              "id": "out-count",
-              "name": "matchedCount",
-              "value": "={{ $json.matchedCount }}",
-              "type": "number"
-            }
-          ]
+        "maxItems": 10
+      },
+      "id": "sf-limit-top10",
+      "name": "Cap Daily AI Batch (Top 10)",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [1680, 260]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Evaluate this net-new AI lab job posting against the target candidate profile and return ONLY valid JSON (no markdown fences) with keys: fitScore (integer 1-10), fitReason (max 25 words), outreachHook (2 concise sentences tailored to the company and role).\n\nTarget Profile:\n{{ $('Configure Search & Profile Criteria').first().json.candidateProfile }}\n\nJob Posting:\n- Company: {{ $json.company }} ({{ $json.ats }})\n- Title: {{ $json.title }}\n- Department: {{ $json.department }}\n- Seniority: {{ $json.seniority }}\n- Workplace: {{ $json.workplaceType }} ({{ $json.location }})\n- USD Annual Base Range: ${{ $json.salaryMinUsd }} - ${{ $json.salaryMaxUsd }} (midpoint ${{ $json.salaryMidpointUsd }})"
+      },
+      "id": "sf-llm-chain",
+      "name": "AI Role Fit & Outreach Analyst",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [1920, 260]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "sf-openai-model",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [1960, 470]
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $('Cap Daily AI Batch (Top 10)').all();\nconst llmOutputs = $input.all();\n\nreturn llmOutputs.map((item, idx) => {\n  const job = jobs[idx]?.json || {};\n  const raw = String(item.json.text || item.json.output || '').trim();\n  const cleaned = raw.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '');\n  let parsed = { fitScore: 5, fitReason: 'Manual review recommended.', outreachHook: '' };\n  try {\n    const obj = JSON.parse(cleaned);\n    const score = Math.max(1, Math.min(10, Math.round(Number(obj.fitScore) || 5)));\n    parsed = {\n      fitScore: score,\n      fitReason: String(obj.fitReason || '').slice(0, 240),\n      outreachHook: String(obj.outreachHook || '').slice(0, 500),\n    };\n  } catch {\n    // Keep safe deterministic fallback if model returns non-JSON text\n  }\n  return {\n    json: {\n      ...job,\n      ...parsed,\n    },\n  };\n});"
+      },
+      "id": "sf-code-parse-ai",
+      "name": "Parse AI Score & Merge Verified Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2220, 260]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Search & Profile Criteria').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "JobsLedger"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "jobKey": "={{ $json.jobKey }}",
+            "company": "={{ $json.company }}",
+            "title": "={{ $json.title }}",
+            "salaryMinUsd": "={{ $json.salaryMinUsd }}",
+            "salaryMaxUsd": "={{ $json.salaryMaxUsd }}",
+            "salaryMidpointUsd": "={{ $json.salaryMidpointUsd }}",
+            "workplaceType": "={{ $json.workplaceType }}",
+            "location": "={{ $json.location }}",
+            "fitScore": "={{ $json.fitScore }}",
+            "fitReason": "={{ $json.fitReason }}",
+            "applyUrl": "={{ $json.applyUrl }}",
+            "detectedAt": "={{ $json.detectedAt }}"
+          }
         },
         "options": {}
       },
-      "id": "sf-ats-out-6",
-      "name": "Prepare Alert Payload (Connect Slack / Email)",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [1460, 260]
+      "id": "sf-sheets-append",
+      "name": "Log Net-New Roles to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2460, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-priority",
+              "leftValue": "={{ $json.fitScore }}",
+              "rightValue": 8,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-if-priority",
+      "name": "High Priority (Fit Score >= 8)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2780, 240]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Configure Search & Profile Criteria').first().json.slackChannel }}"
+        },
+        "text": "=:rotating_light: *High-Fit AI Lab Role ({{ $json.fitScore }}/10)*\n*{{ $json.company }}* — {{ $json.title }}\n• *Base Salary:* ${{ Math.round($json.salaryMinUsd / 1000) }}k–${{ Math.round($json.salaryMaxUsd / 1000) }}k USD\n• *Workplace:* {{ $json.workplaceType }} ({{ $json.location }})\n• *Why it fits:* {{ $json.fitReason }}\n• *Outreach hook:* {{ $json.outreachHook }}\n• <{{ $json.applyUrl }}|Apply / View Posting>",
+        "otherOptions": {}
+      },
+      "id": "sf-slack-alert",
+      "name": "Send Instant Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [3060, 220]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "roles",
+        "options": {}
+      },
+      "id": "sf-aggregate-digest",
+      "name": "Aggregate Net-New Roles",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [2780, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const roles = ($input.first().json.roles || []).sort((a, b) => (b.fitScore - a.fitScore) || (b.salaryMidpointUsd - a.salaryMidpointUsd));\nconst esc = (s) => String(s || '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\nconst rowsHtml = roles.map((r) => `\n  <tr>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\"><strong>${esc(r.fitScore)}/10</strong></td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\"><strong>${esc(r.company)}</strong><br/>${esc(r.title)}</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\">$${Math.round(r.salaryMinUsd / 1000)}k–$${Math.round(r.salaryMaxUsd / 1000)}k</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\">${esc(r.workplaceType)} (${esc(r.location)})</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\">${esc(r.fitReason)}</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\"><a href=\"${esc(r.applyUrl)}\">Apply</a></td>\n  </tr>\n`).join('');\n\nconst htmlBody = `\n  <div style=\"font-family:Arial,sans-serif;max-width:860px;\">\n    <h2>Daily AI Labs Compensation Digest (${roles.length} Net-New Roles)</h2>\n    <p>Sorted by AI fit score and USD annual base salary midpoint. Previously seen roles were automatically skipped via your Google Sheets ledger.</p>\n    <table style=\"width:100%;border-collapse:collapse;font-size:14px;\">\n      <thead>\n        <tr style=\"background:#f3f4f6;text-align:left;\">\n          <th style=\"padding:8px;\">Fit</th>\n          <th style=\"padding:8px;\">Company & Role</th>\n          <th style=\"padding:8px;\">USD Base</th>\n          <th style=\"padding:8px;\">Workplace</th>\n          <th style=\"padding:8px;\">AI Summary</th>\n          <th style=\"padding:8px;\">Link</th>\n        </tr>\n      </thead>\n      <tbody>${rowsHtml}</tbody>\n    </table>\n  </div>\n`;\n\nreturn [{\n  json: {\n    subject: `[AI Labs Jobs] ${roles.length} Net-New High-Salary Roles (${new Date().toISOString().slice(0, 10)})`,\n    htmlBody,\n    roleCount: roles.length,\n  },\n}];"
+      },
+      "id": "sf-code-digest",
+      "name": "Build HTML Daily Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3040, 440]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Configure Search & Profile Criteria').first().json.digestRecipientEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.htmlBody }}",
+        "options": {}
+      },
+      "id": "sf-gmail-digest",
+      "name": "Send Daily HTML Email Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [3320, 440]
     }
   ],
   "connections": {
     "Daily 9 AM Trigger": {
-      "main": [[{ "node": "Configure Search Criteria", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Configure Search & Profile Criteria", "type": "main", "index": 0 }]]
     },
-    "Configure Search Criteria": {
-      "main": [[{ "node": "Fetch Live AI Lab Jobs", "type": "main", "index": 0 }]]
+    "Manual Test Trigger": {
+      "main": [[{ "node": "Configure Search & Profile Criteria", "type": "main", "index": 0 }]]
     },
-    "Fetch Live AI Lab Jobs": {
-      "main": [[{ "node": "Filter by Salary & Format Digest", "type": "main", "index": 0 }]]
+    "Configure Search & Profile Criteria": {
+      "main": [[{ "node": "Fetch Live AI Lab Jobs (Apify ATS)", "type": "main", "index": 0 }]]
     },
-    "Filter by Salary & Format Digest": {
-      "main": [[{ "node": "Has Matching Roles?", "type": "main", "index": 0 }]]
+    "Fetch Live AI Lab Jobs (Apify ATS)": {
+      "main": [[{ "node": "Read Seen Job Ledger", "type": "main", "index": 0 }]]
     },
-    "Has Matching Roles?": {
+    "Read Seen Job Ledger": {
+      "main": [[{ "node": "Filter Salary & Deduplicate Net-New", "type": "main", "index": 0 }]]
+    },
+    "Filter Salary & Deduplicate Net-New": {
+      "main": [[{ "node": "Any Net-New Qualified Roles?", "type": "main", "index": 0 }]]
+    },
+    "Any Net-New Qualified Roles?": {
       "main": [
-        [{ "node": "Prepare Alert Payload (Connect Slack / Email)", "type": "main", "index": 0 }],
+        [{ "node": "Cap Daily AI Batch (Top 10)", "type": "main", "index": 0 }],
+        [{ "node": "No New Roles Today", "type": "main", "index": 0 }]
+      ]
+    },
+    "Cap Daily AI Batch (Top 10)": {
+      "main": [[{ "node": "AI Role Fit & Outreach Analyst", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Role Fit & Outreach Analyst", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "AI Role Fit & Outreach Analyst": {
+      "main": [[{ "node": "Parse AI Score & Merge Verified Metadata", "type": "main", "index": 0 }]]
+    },
+    "Parse AI Score & Merge Verified Metadata": {
+      "main": [[{ "node": "Log Net-New Roles to Google Sheets", "type": "main", "index": 0 }]]
+    },
+    "Log Net-New Roles to Google Sheets": {
+      "main": [[
+        { "node": "High Priority (Fit Score >= 8)?", "type": "main", "index": 0 },
+        { "node": "Aggregate Net-New Roles", "type": "main", "index": 0 }
+      ]]
+    },
+    "High Priority (Fit Score >= 8)?": {
+      "main": [
+        [{ "node": "Send Instant Slack Alert", "type": "main", "index": 0 }],
         []
       ]
+    },
+    "Aggregate Net-New Roles": {
+      "main": [[{ "node": "Build HTML Daily Digest", "type": "main", "index": 0 }]]
+    },
+    "Build HTML Daily Digest": {
+      "main": [[{ "node": "Send Daily HTML Email Digest", "type": "main", "index": 0 }]]
     }
   },
   "active": false,
