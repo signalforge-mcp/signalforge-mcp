@@ -1,6 +1,19 @@
 # SignalForge — Open Benchmarks, MCP Configs & Workflow Templates
 
-Deterministic, pure-HTTP data pipelines and Streamable HTTP **Model Context Protocol (MCP)** servers hosted on Apify (`<2 KB` token-efficient JSON, `<15s` latency, `$0` charge on timeouts/WAF blocks).
+Deterministic, pure-HTTP data pipelines and Streamable HTTP **Model Context Protocol (MCP)** servers hosted on Apify (`<2 KB` token-efficient JSON, `<15s` latency, `$0` charge on timeouts/WAF blocks/404s).
+
+---
+
+## Hosted Remote MCP Servers (Streamable HTTP)
+
+All four servers run on Apify Standby (`Streamable HTTP`) and Batch mode. Pass your free or paid Apify API token via `Authorization: Bearer <APIFY_API_TOKEN>`.
+
+| Server | MCP Tool Name | Streamable HTTP Endpoint | Transparent Pricing | Store Page |
+|---|---|---|---|---|
+| **Greenhouse, Lever & Ashby Jobs Scraper MCP** | `search_ats_jobs` | `https://signalforge-mcp--ats-jobs-scraper-mcp.apify.actor/mcp` | `$2 / 1,000 jobs` (`$0` on 404s/errors/filtered) | [Apify Store](https://apify.com/signalforge_mcp/ats-jobs-scraper-mcp) |
+| **SEO & AI Search Audit (GEO) MCP** | `audit_ai_search_readiness` | `https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp` | `$8 / 1,000` (`$0` on retryable errors) | [Apify Store](https://apify.com/signalforge_mcp/ai-search-geo-auditor-mcp) |
+| **Website Contact & Email Extractor MCP** | `verify_b2b_domain` | `https://signalforge-mcp--b2b-domain-verifier-mcp.apify.actor/mcp` | `$3 / 1,000` (`$0` on retryable errors) | [Apify Store](https://apify.com/signalforge_mcp/b2b-domain-verifier-mcp) |
+| **Shopify Store Scraper & Analyzer MCP** | `analyze_shopify_store` | `https://signalforge-mcp--shopify-store-intel.apify.actor/mcp` | `$4 / 1,000` (`$0` on non-Shopify/locked) | [Apify Store](https://apify.com/signalforge_mcp/shopify-store-intel) |
 
 ---
 
@@ -31,18 +44,6 @@ We ran a deterministic HTTP audit across 50 major B2B SaaS, DevTools, and AI hom
 
 ---
 
-## Hosted Remote MCP Servers (Streamable HTTP)
-
-All three servers run on Apify Standby (`Streamable HTTP`) and Batch mode. Pass your free or paid Apify API token via `Authorization: Bearer <APIFY_API_TOKEN>`.
-
-| Server | MCP Tool Name | Streamable HTTP Endpoint | Transparent Pricing | Store Page |
-|---|---|---|---|---|
-| **AI Search GEO Auditor MCP** | `audit_ai_search_readiness` | `https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp` | `$8 / 1,000` (`$0` on retryable errors) | [Apify Store](https://apify.com/signalforge_mcp/ai-search-geo-auditor-mcp) |
-| **B2B Domain Verifier MCP** | `verify_b2b_domain` | `https://signalforge-mcp--b2b-domain-verifier-mcp.apify.actor/mcp` | `$3 / 1,000` (`$0` on retryable errors) | [Apify Store](https://apify.com/signalforge_mcp/b2b-domain-verifier-mcp) |
-| **Shopify Store Intel MCP** | `analyze_shopify_store` | `https://signalforge-mcp--shopify-store-intel.apify.actor/mcp` | `$4 / 1,000` (`$0` on non-Shopify/locked) | [Apify Store](https://apify.com/signalforge_mcp/shopify-store-intel) |
-
----
-
 ## Quick Start
 
 ### Cursor (`.cursor/mcp.json`)
@@ -51,6 +52,12 @@ See [`configs/cursor-mcp.json`](./configs/cursor-mcp.json):
 ```json
 {
   "mcpServers": {
+    "signalforge-ats-jobs": {
+      "url": "https://signalforge-mcp--ats-jobs-scraper-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer ${APIFY_API_TOKEN}"
+      }
+    },
     "signalforge-geo-auditor": {
       "url": "https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp",
       "headers": {
@@ -77,19 +84,20 @@ See [`configs/cursor-mcp.json`](./configs/cursor-mcp.json):
 See [`configs/claude-code-cli.sh`](./configs/claude-code-cli.sh):
 
 ```bash
-claude mcp add --transport http signalforge-geo-auditor \
-  https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp \
+claude mcp add --transport http signalforge-ats-jobs \
+  https://signalforge-mcp--ats-jobs-scraper-mcp.apify.actor/mcp \
   --header "Authorization: Bearer $APIFY_API_TOKEN"
 ```
 
 ### n8n Workflow Template
-Import [`workflows/n8n-geo-audit-outbound.json`](./workflows/n8n-geo-audit-outbound.json) to batch-audit prospect domains via Apify's synchronous dataset endpoint and branch on actionable GEO gaps (`llms_txt_missing`, `missing_json_ld`, `ai_bot_blocked`, or `score < 75`).
+Import [`workflows/n8n-geo-audit-outbound.json`](./workflows/n8n-geo-audit-outbound.json) to batch-audit prospect domains via Apify's synchronous dataset endpoint and branch on actionable GEO gaps (`llms_txt_missing`, `missing_json_ld`, `ai_bot_blocked`, or `score < 80`).
 
 ---
 
 ## Official MCP Registry Manifests
 
 Schema-validated (`2025-12-11`) `server.json` files live under [`registry/`](./registry/):
+- [`registry/ats-jobs-scraper-mcp/server.json`](./registry/ats-jobs-scraper-mcp/server.json)
 - [`registry/ai-search-geo-auditor-mcp/server.json`](./registry/ai-search-geo-auditor-mcp/server.json)
 - [`registry/b2b-domain-verifier-mcp/server.json`](./registry/b2b-domain-verifier-mcp/server.json)
 - [`registry/shopify-store-intel/server.json`](./registry/shopify-store-intel/server.json)
