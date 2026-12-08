@@ -20,11 +20,11 @@ All five servers run on Apify Standby (`Streamable HTTP`) and Batch mode. Pass y
 
 ## Open Datasets (December 2026)
 
-### 1. Top 24 AI & Tech Live Compensation, Remote Rate & Hiring Benchmark (7,381 Jobs)
-Untruncated live snapshot across 24 major AI labs, fintechs, and devtools boards (`47.1s` pure HTTP, `4,065` USD annual base salaries):
+### 1. Top 24 AI & Tech Live Compensation, Remote Rate & Hiring Snapshot (7,381 Jobs)
+Untruncated single-day live snapshot (`2026-12-08`) across 24 major AI labs, fintechs, and devtools boards (`47.1s` pure HTTP, `4,063` complete USD annual base ranges + `2` single-bound = `4,065` total USD annual disclosures):
 - **CSV Dataset**: [`benchmarks/top24-ai-tech-jobs-2026-12.csv`](./benchmarks/top24-ai-tech-jobs-2026-12.csv)
 - **Full 24-Company Report**: [`benchmarks/top24-ai-tech-jobs-benchmark-2026-12.md`](./benchmarks/top24-ai-tech-jobs-benchmark-2026-12.md)
-- **Highlights**: **Anthropic** (`$401k` eng base median, `0.3%` entry-level) and **OpenAI** (`$356k`, `1.0%` entry-level) lead base pay; strictly remote roles exceed 30% at only 3 of 24 companies (**Linear** `93.5%`, **Coinbase** `83.4%`, **Cohere** `65.8%`).
+- **Highlights**: **Anthropic** (`$401k` eng base median, `0.3%` entry-level) and **OpenAI** (`$356k`, `1.0%` entry-level) lead disclosed US base pay; only 3 of 24 boards explicitly tag >30% of postings strictly remote (**Linear** `93.5%`, **Coinbase** `83.4%`, **Cohere** `65.8%`; Greenhouse `unspecified_workplace_pct` separated in CSV).
 
 ### 2. Top 50 B2B SaaS AI Search Readiness (GEO) Benchmark
 Deterministic HTTP audit across 50 major B2B SaaS, DevTools, and AI homepages (`~11s` wall time, 47 reachable + 3 WAF 403):
