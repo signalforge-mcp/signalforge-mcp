@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.signalforge-mcp/ats-jobs-scraper-mcp",
+  "title": "Greenhouse, Lever & Ashby Jobs MCP",
+  "description": "Search live Greenhouse, Lever & Ashby job boards (<2KB JSON): salaries, remote & apply links.",
+  "repository": {
+    "url": "https://github.com/signalforge-mcp/signalforge-mcp",
+    "source": "github"
+  },
+  "version": "0.1.3",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://signalforge-mcp--ats-jobs-scraper-mcp.apify.actor/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Apify API token formatted as: Bearer <APIFY_API_TOKEN>",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
