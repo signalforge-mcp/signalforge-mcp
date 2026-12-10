@@ -1,0 +1,1111 @@
+{
+  "name": "Weekly Shopify Competitor Store Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup\nBind Apify HTTP Header Auth (Authorization: Bearer <APIFY_TOKEN>), Google Sheets, Slack and Gmail credentials. Replace the example stores, spreadsheet ID, Slack channel ID and recipient in Config. Submit up to 25 targets per run. Run manually before enabling the Monday schedule in the workflow timezone. Run one execution at a time.\n\nIf the JS runner does not expose URL, allow the built-in url module with NODE_FUNCTION_ALLOW_BUILTIN on the runner.",
+        "height": 400,
+        "width": 530,
+        "color": 4
+      },
+      "id": "sf-shopify-setup",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Google Sheets snapshots\nCreate the tabs and paste the headers into the first row. Preserve checkedAt in ISO 8601 and keep list values as JSON. Compare access status with the latest strictly preceding status in either tab. Catalog, app and theme changes use the latest eligible ShopifyHistory snapshot strictly before the current result. A domain and checkedAt pair already recorded in either tab skips writes and Slack alerts.\n\n**ShopifyHistory**\n\ndomain, status, checkedAt, previousStatus, actorEventBillable, storeName, myshopifyDomain, currency, country, themeName, themeId, sampledProducts, previousSampledProducts, productsDelta, hasMoreProducts, collectionsSampled, medianPrice, previousMedianPrice, medianPriceChangePct, minPrice, maxPrice, avgPrice, apps, addedApps, removedApps, topTypes, addedProductTypes, removedProductTypes, topVendors, changeScore, alertTier, needsAlert, alertReasons",
+        "height": 400,
+        "width": 900,
+        "color": 5
+      },
+      "id": "sf-shopify-history-note",
+      "name": "Snapshot history",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Alert rules\nProduct sample change and comparable median price shift each add 35 points, app changes add 30, theme changes add 25 and access downgrades add 70. Scores are capped at 100. High starts at 65 and medium at 25. Both alert, as does a transition from open to password-protected. Sample counts and top product types indicate catalog changes. The Actor returns aggregate signals, so it cannot identify individual products added or removed. Keep the sample cap consistent. Price changes compare matching currency codes or two unreported currencies.",
+        "height": 400,
+        "width": 760,
+        "color": 6
+      },
+      "id": "sf-shopify-alerts-note",
+      "name": "Alert rules",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1550,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Queue and digest\n**ShopifyReviewQueue**\n\ndomain, status, checkedAt, previousStatus, actorEventBillable, changeScore, alertTier, alertReasons.\n\nOnly ok and catalog_restricted are billed. Review locked storefronts, non-Shopify sites and retryable errors separately. One email includes every returned status and lists missing targets, including when Apify returns an empty dataset.",
+        "height": 400,
+        "width": 780,
+        "color": 3
+      },
+      "id": "sf-shopify-digest-note",
+      "name": "Review and digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2340,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "sf-shopify-schedule",
+      "name": "Mondays at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-shopify-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sf-shopify-cfg-stores",
+              "name": "stores",
+              "value": "={{ [\"example.com\",\"example.org\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "sf-shopify-cfg-productDeltaThreshold",
+              "name": "productDeltaThreshold",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "sf-shopify-cfg-priceChangePctThreshold",
+              "name": "priceChangePctThreshold",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "sf-shopify-cfg-googleSheetId",
+              "name": "googleSheetId",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-shopify-cfg-slackChannel",
+              "name": "slackChannel",
+              "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-shopify-cfg-digestRecipientEmail",
+              "name": "digestRecipientEmail",
+              "value": "alerts@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sf-shopify-config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ShopifyHistory"
+        },
+        "options": {}
+      },
+      "id": "sf-shopify-read",
+      "name": "Read Shopify History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ShopifyReviewQueue"
+        },
+        "options": {}
+      },
+      "id": "sf-shopify-read-queue",
+      "name": "Read Shopify Review Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        220
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeDomain(raw) {\n  if (typeof raw !== 'string' || !raw.trim()) return '';\n  const value = raw.trim();\n  const hasScheme = /^[a-z][a-z\\d+.-]*:/i.test(value) && !/^[^:/?#]+:\\d+(?:[/?#]|$)/.test(value);\n  try {\n    const url = new URL(hasScheme ? value : value.startsWith('//') ? 'https:' + value : 'https://' + value);\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    // Preserve the existing input form for ASCII seeds.\n    const input = /^[\\x00-\\x7f]+$/.test(value) ? value\n      : !hasScheme && !/[/?#]/.test(value) ? url.host : url.href;\n    return { key: url.host, input };\n  } catch {\n    return '';\n  }\n}\n\nconst cfg = $('Config').first().json;\nif (!Number.isInteger(cfg.productDeltaThreshold) || cfg.productDeltaThreshold < 1 || cfg.productDeltaThreshold > 500) {\n  throw new Error('Set productDeltaThreshold from 1 to 500');\n}\nif (!Number.isInteger(cfg.priceChangePctThreshold) || cfg.priceChangePctThreshold < 1 || cfg.priceChangePctThreshold > 10000) {\n  throw new Error('Set priceChangePctThreshold from 1 to 10000');\n}\nconst targets = new Map();\nfor (const raw of cfg.stores) {\n  const target = normalizeDomain(raw);\n  if (target && !targets.has(target.key)) targets.set(target.key, target.input);\n}\nif (targets.size > 25) throw new Error('Use up to 25 targets per synchronous run');\nreturn [{ json: { stores: [...targets.values()], submittedStores: [...targets.keys()] } }];"
+      },
+      "id": "sf-shopify-normalize",
+      "name": "Normalize Competitor Stores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-shopify-condition-any",
+              "leftValue": "={{ $json.stores.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-shopify-any",
+      "name": "Any Competitor Stores?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1080,
+        420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-shopify-empty",
+      "name": "No Competitor Stores Configured",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/signalforge_mcp~shopify-store-intel/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ stores: $json.stores, maxProductsSample: 250, includeCollectionsCount: true, concurrency: 5, timeoutMs: 12000 }) }}",
+        "options": {
+          "timeout": 305000
+        }
+      },
+      "id": "sf-shopify-request",
+      "name": "Analyze Stores via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeDomain(raw) {\n  if (typeof raw !== 'string' || !raw.trim()) return '';\n  const value = raw.trim();\n  const hasScheme = /^[a-z][a-z\\d+.-]*:/i.test(value) && !/^[^:/?#]+:\\d+(?:[/?#]|$)/.test(value);\n  try {\n    const url = new URL(hasScheme ? value : value.startsWith('//') ? 'https:' + value : 'https://' + value);\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    // Preserve the existing input form for ASCII seeds.\n    const input = /^[\\x00-\\x7f]+$/.test(value) ? value\n      : !hasScheme && !/[/?#]/.test(value) ? url.host : url.href;\n    return { key: url.host, input };\n  } catch {\n    return '';\n  }\n}\n\nconst input = $input.all();\nconst emptyObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)\n  && Object.keys(value).length === 0;\nconst records = input.every(({ json }) => emptyObject(json))\n  ? [] : input.flatMap(({ json }) => Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [json]);\nif (!records.length) return [{ json: { status: 'empty_dataset', emptyDataset: true } }];\n\nconst cfg = $('Config').first().json;\nconst isTimestamp = (value) => typeof value === 'string' && /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:?\\d\\d)$/.test(value)\n  && Number.isFinite(Date.parse(value));\nconst isStringList = (value, max = Infinity) => Array.isArray(value) && value.length <= max\n  && value.every((item) => typeof item === 'string' && item.trim().length > 0);\nconst sortedUnique = (list) => [...new Set(list)].sort();\nfunction readList(value) {\n  try {\n    const list = Array.isArray(value) ? value : JSON.parse(value);\n    return isStringList(list) ? sortedUnique(list) : null;\n  } catch {\n    return null;\n  }\n}\nfunction normalizeSnapshotDomain(raw) {\n  // Actor rows already contain an authority. Keep a port that was non-default for the submitted scheme.\n  const value = typeof raw === 'string' ? raw.trim() : '';\n  const authority = /^[a-z0-9.-]+\\.?\\:443$|^\\[[a-f0-9:]+\\]:443$/i.test(value);\n  return normalizeDomain(authority ? 'http://' + value : value)?.key;\n}\nfunction recordDomain(record, submitted, seen, index) {\n  const domain = normalizeSnapshotDomain(record?.domain);\n  if (!domain || !submitted.has(domain) || seen.has(domain) || !isTimestamp(record.checkedAt)) {\n    throw new Error('Malformed, unexpected or duplicate Apify dataset row ' + (index + 1));\n  }\n  seen.add(domain);\n  return domain;\n}\nfunction historyByDomain() {\n  const history = new Map();\n  const items = [\n    ...$('Read Shopify History').all().map(({ json: row }) => ({ row, fromHistory: true })),\n    ...$('Read Shopify Review Queue').all().map(({ json: row }) => ({ row, fromHistory: false })),\n  ];\n  for (const { row, fromHistory } of items) {\n    const domain = normalizeSnapshotDomain(row.domain);\n    if (!domain || !isTimestamp(row.checkedAt)) continue;\n    if (!history.has(domain)) history.set(domain, []);\n    history.get(domain).push({ ...row, fromHistory, timestamp: Date.parse(row.checkedAt) });\n  }\n  for (const rows of history.values()) rows.sort((a, b) => b.timestamp - a.timestamp);\n  return history;\n}\n\nconst eligible = (status) => status === 'ok' || status === 'catalog_restricted';\nconst statuses = ['ok', 'catalog_restricted', 'password_protected', 'not_shopify', 'error_retryable'];\nconst isPrice = (value) => Number.isFinite(value) && value >= 0;\nconst isCount = (value) => Number.isInteger(value) && value >= 0 && value <= 500;\nconst optionalString = (value) => value === null || (typeof value === 'string' && value.length > 0);\nconst optionalCode = (value, pattern) => value === null || (typeof value === 'string' && pattern.test(value));\nconst cellNumber = (value) => {\n  if (value === null || value === undefined || String(value).trim() === '') return null;\n  const number = Number(value);\n  return isPrice(number) ? number : null;\n};\nconst validBaseline = (row) => row.fromHistory && eligible(row.status)\n  && (String(row.sampledProducts ?? '').trim() === '' || isCount(cellNumber(row.sampledProducts)));\nconst history = historyByDomain();\nconst submitted = new Set($('Normalize Competitor Stores').first().json.submittedStores);\nconst seen = new Set();\n\nreturn records.map((record, index) => {\n  const domain = recordDomain(record, submitted, seen, index);\n  const { status, checkedAt, catalog, theme, currency } = record;\n  const validCatalog = catalog === null || (catalog && isCount(catalog.sampledProducts)\n    && typeof catalog.hasMoreProducts === 'boolean'\n    && (catalog.collectionsSampled === null || (isCount(catalog.collectionsSampled) && catalog.collectionsSampled <= 250))\n    && isStringList(catalog.topVendors, 5) && isStringList(catalog.topTypes, 5)\n    && (catalog.priceStats === null || (catalog.priceStats\n      && ['min', 'median', 'max', 'avg'].every((key) => isPrice(catalog.priceStats[key])))));\n  if (!statuses.includes(status) || typeof record.isShopify !== 'boolean' || !validCatalog\n    || !optionalString(record.storeName) || !optionalCode(record.myshopifyDomain, /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.myshopify\\.com$/)\n    || !optionalCode(currency, /^[A-Z]{3}$/) || !optionalCode(record.country, /^[A-Z]{2}$/)\n    || !theme || !optionalString(theme.name)\n    || !(theme.id === null || (Number.isSafeInteger(theme.id) && theme.id > 0))\n    || !isStringList(record.apps, 15)) {\n    throw new Error('Malformed Apify Shopify dataset row ' + (index + 1));\n  }\n\n  const timestamp = Date.parse(checkedAt);\n  const snapshots = history.get(domain) ?? [];\n  const alreadyRecorded = snapshots.some((row) => row.checkedAt === checkedAt);\n  const latestObserved = snapshots.find((row) => row.timestamp < timestamp && statuses.includes(row.status));\n  const previousStatus = latestObserved?.status ?? null;\n  const latestValid = alreadyRecorded ? undefined : snapshots.find((row) => row.timestamp < timestamp && validBaseline(row));\n  const actorEventBillable = eligible(status);\n  const sampledProducts = catalog?.sampledProducts ?? null;\n  const previousSampledProducts = cellNumber(latestValid?.sampledProducts);\n  const compareCatalogs = actorEventBillable && sampledProducts !== null && previousSampledProducts !== null;\n  const productsDelta = compareCatalogs ? sampledProducts - previousSampledProducts : null;\n  const medianPrice = catalog?.priceStats?.median ?? null;\n  const previousMedianPrice = cellNumber(latestValid?.medianPrice);\n  const previousCurrency = String(latestValid?.currency ?? '').trim().toUpperCase() || null;\n  const rawPriceChange = compareCatalogs && previousCurrency === currency && previousMedianPrice > 0 && medianPrice !== null\n    ? (medianPrice / previousMedianPrice - 1) * 100 : null;\n  const medianPriceChangePct = Number.isFinite(rawPriceChange)\n    ? Math.round(rawPriceChange * 1e8) / 1e8 : null;\n  const apps = sortedUnique(record.apps);\n  const previousApps = readList(latestValid?.apps);\n  const addedApps = actorEventBillable && previousApps ? apps.filter((app) => !previousApps.includes(app)) : [];\n  const removedApps = actorEventBillable && previousApps ? previousApps.filter((app) => !apps.includes(app)) : [];\n  const topTypes = sortedUnique(catalog?.topTypes ?? []);\n  const previousTypes = readList(latestValid?.topTypes);\n  const addedProductTypes = compareCatalogs && previousTypes ? topTypes.filter((type) => !previousTypes.includes(type)) : [];\n  const removedProductTypes = compareCatalogs && previousTypes ? previousTypes.filter((type) => !topTypes.includes(type)) : [];\n\n  let changeScore = 0;\n  const alertReasons = [];\n  function flag(points, reason) {\n    changeScore += points;\n    alertReasons.push(reason);\n  }\n  if (productsDelta !== null && Math.abs(productsDelta) >= cfg.productDeltaThreshold) {\n    flag(35, 'Sampled products changed by ' + productsDelta);\n  }\n  if (medianPriceChangePct !== null && Math.abs(medianPriceChangePct) >= cfg.priceChangePctThreshold) {\n    flag(35, 'Median price changed by ' + medianPriceChangePct + '%');\n  }\n  if (addedApps.length || removedApps.length) flag(30, 'Detected app stack changed');\n  const previousThemeId = cellNumber(latestValid?.themeId);\n  const previousThemeName = String(latestValid?.themeName ?? '').trim();\n  if (actorEventBillable && ((previousThemeId > 0 && theme.id !== null && previousThemeId !== theme.id)\n    || (previousThemeName && theme.name !== null && previousThemeName !== theme.name.trim()))) {\n    flag(25, 'Theme changed');\n  }\n  const accessDowngrade = !alreadyRecorded && (\n    (previousStatus === 'ok' && ['catalog_restricted', 'password_protected'].includes(status))\n    || (previousStatus === 'catalog_restricted' && status === 'password_protected'));\n  if (accessDowngrade) flag(70, 'Storefront access changed to ' + status);\n  changeScore = Math.min(100, changeScore);\n  const alertTier = !actorEventBillable ? 'review' : changeScore >= 65 ? 'high' : changeScore >= 25 ? 'medium' : 'low';\n\n  return { json: {\n    domain, status, checkedAt, alreadyRecorded, previousStatus, actorEventBillable,\n    storeName: record.storeName, myshopifyDomain: record.myshopifyDomain, currency, country: record.country,\n    themeName: theme.name, themeId: theme.id, sampledProducts, previousSampledProducts, productsDelta,\n    hasMoreProducts: catalog?.hasMoreProducts ?? null, collectionsSampled: catalog?.collectionsSampled ?? null,\n    medianPrice, previousMedianPrice, medianPriceChangePct, minPrice: catalog?.priceStats?.min ?? null,\n    maxPrice: catalog?.priceStats?.max ?? null, avgPrice: catalog?.priceStats?.avg ?? null,\n    apps, addedApps, removedApps, topTypes, addedProductTypes, removedProductTypes, topVendors: catalog?.topVendors ?? [],\n    changeScore, alertTier, needsAlert: accessDowngrade || alertTier === 'high' || alertTier === 'medium', alertReasons,\n  } };\n});"
+      },
+      "id": "sf-shopify-compare",
+      "name": "Compare Shopify Snapshots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-shopify-condition-valid",
+              "leftValue": "={{ !$json.alreadyRecorded && [\"ok\", \"catalog_restricted\"].includes($json.status) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-shopify-valid",
+      "name": "Valid Shopify Snapshot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ShopifyHistory"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "previousStatus": "={{ $json.previousStatus ?? \"\" }}",
+            "actorEventBillable": "={{ $json.actorEventBillable ?? \"\" }}",
+            "storeName": "={{ $json.storeName ?? \"\" }}",
+            "myshopifyDomain": "={{ $json.myshopifyDomain ?? \"\" }}",
+            "currency": "={{ $json.currency ?? \"\" }}",
+            "country": "={{ $json.country ?? \"\" }}",
+            "themeName": "={{ $json.themeName ?? \"\" }}",
+            "themeId": "={{ $json.themeId ?? \"\" }}",
+            "sampledProducts": "={{ $json.sampledProducts ?? \"\" }}",
+            "previousSampledProducts": "={{ $json.previousSampledProducts ?? \"\" }}",
+            "productsDelta": "={{ $json.productsDelta ?? \"\" }}",
+            "hasMoreProducts": "={{ $json.hasMoreProducts ?? \"\" }}",
+            "collectionsSampled": "={{ $json.collectionsSampled ?? \"\" }}",
+            "medianPrice": "={{ $json.medianPrice ?? \"\" }}",
+            "previousMedianPrice": "={{ $json.previousMedianPrice ?? \"\" }}",
+            "medianPriceChangePct": "={{ $json.medianPriceChangePct ?? \"\" }}",
+            "minPrice": "={{ $json.minPrice ?? \"\" }}",
+            "maxPrice": "={{ $json.maxPrice ?? \"\" }}",
+            "avgPrice": "={{ $json.avgPrice ?? \"\" }}",
+            "apps": "={{ JSON.stringify($json.apps ?? []) }}",
+            "addedApps": "={{ JSON.stringify($json.addedApps ?? []) }}",
+            "removedApps": "={{ JSON.stringify($json.removedApps ?? []) }}",
+            "topTypes": "={{ JSON.stringify($json.topTypes ?? []) }}",
+            "addedProductTypes": "={{ JSON.stringify($json.addedProductTypes ?? []) }}",
+            "removedProductTypes": "={{ JSON.stringify($json.removedProductTypes ?? []) }}",
+            "topVendors": "={{ JSON.stringify($json.topVendors ?? []) }}",
+            "changeScore": "={{ $json.changeScore ?? \"\" }}",
+            "alertTier": "={{ $json.alertTier ?? \"\" }}",
+            "needsAlert": "={{ $json.needsAlert ?? \"\" }}",
+            "alertReasons": "={{ JSON.stringify($json.alertReasons ?? []) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousStatus",
+              "displayName": "previousStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actorEventBillable",
+              "displayName": "actorEventBillable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "storeName",
+              "displayName": "storeName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "myshopifyDomain",
+              "displayName": "myshopifyDomain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "themeName",
+              "displayName": "themeName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "themeId",
+              "displayName": "themeId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sampledProducts",
+              "displayName": "sampledProducts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousSampledProducts",
+              "displayName": "previousSampledProducts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "productsDelta",
+              "displayName": "productsDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hasMoreProducts",
+              "displayName": "hasMoreProducts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "collectionsSampled",
+              "displayName": "collectionsSampled",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "medianPrice",
+              "displayName": "medianPrice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousMedianPrice",
+              "displayName": "previousMedianPrice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "medianPriceChangePct",
+              "displayName": "medianPriceChangePct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "minPrice",
+              "displayName": "minPrice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "maxPrice",
+              "displayName": "maxPrice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "avgPrice",
+              "displayName": "avgPrice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "apps",
+              "displayName": "apps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "addedApps",
+              "displayName": "addedApps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "removedApps",
+              "displayName": "removedApps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "topTypes",
+              "displayName": "topTypes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "addedProductTypes",
+              "displayName": "addedProductTypes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "removedProductTypes",
+              "displayName": "removedProductTypes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "topVendors",
+              "displayName": "topVendors",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "changeScore",
+              "displayName": "changeScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alertTier",
+              "displayName": "alertTier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "needsAlert",
+              "displayName": "needsAlert",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alertReasons",
+              "displayName": "alertReasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-shopify-history",
+      "name": "Append Shopify History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2260,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-shopify-condition-has-result",
+              "leftValue": "={{ !$json.alreadyRecorded && $json.emptyDataset !== true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-shopify-has-result",
+      "name": "Has Dataset Result?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2040,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ShopifyReviewQueue"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "previousStatus": "={{ $json.previousStatus ?? \"\" }}",
+            "actorEventBillable": "={{ $json.actorEventBillable ?? \"\" }}",
+            "changeScore": "={{ $json.changeScore ?? \"\" }}",
+            "alertTier": "={{ $json.alertTier ?? \"\" }}",
+            "alertReasons": "={{ JSON.stringify($json.alertReasons ?? []) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousStatus",
+              "displayName": "previousStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actorEventBillable",
+              "displayName": "actorEventBillable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "changeScore",
+              "displayName": "changeScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alertTier",
+              "displayName": "alertTier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alertReasons",
+              "displayName": "alertReasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-shopify-queue",
+      "name": "Append Shopify Review Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2260,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-shopify-condition-alert",
+              "leftValue": "={{ $json.needsAlert === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-shopify-alert",
+      "name": "Needs Shopify Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        710
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannel }}"
+        },
+        "text": "={{ \"Shopify change | \" + $json.domain + \" (\" + $json.alertTier + \")\\n\" + $json.alertReasons.join(\"\\n\") }}",
+        "otherOptions": {}
+      },
+      "id": "sf-shopify-slack",
+      "name": "Send Shopify Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2260,
+        710
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nfunction table(headings, rows) {\n  const cells = (values, tag) => values.map((value) => '<' + tag\n    + ' style=\"padding:8px;border-bottom:1px solid #ddd;text-align:left\">' + esc(value) + '</' + tag + '>').join('');\n  return '<table style=\"border-collapse:collapse;width:100%\"><thead><tr>' + cells(headings, 'th')\n    + '</tr></thead><tbody>' + rows.map((row) => '<tr>' + cells(row, 'td') + '</tr>').join('')\n    + '</tbody></table>';\n}\nconst results = $input.all().map(({ json }) => json).filter((row) => row.emptyDataset !== true);\nconst { submittedStores } = $('Normalize Competitor Stores').first().json;\nconst returned = new Set(results.map((row) => row.domain));\nconst missing = submittedStores.filter((domain) => !returned.has(domain));\nconst coverage = results.filter(({ status }) => [\"ok\", \"catalog_restricted\"].includes(status)).length + '/' + submittedStores.length + ' Shopify snapshots';\nconst alreadyRecordedCount = results.filter((row) => row.alreadyRecorded).length;\nconst rows = results.sort((a, b) => Number(b.needsAlert) - Number(a.needsAlert) || a.domain.localeCompare(b.domain))\n  .map((d) => [d.domain, d.storeName, d.status, d.alertTier, d.changeScore, d.sampledProducts, d.medianPrice === null ? \"\" : [d.currency, d.medianPrice].filter(Boolean).join(\" \"), d.themeName, d.addedApps.join(\", \"), d.removedApps.join(\", \"), d.addedProductTypes.join(\", \"), d.removedProductTypes.join(\", \"), d.alertReasons.join(\", \")]);\nreturn [{ json: {\n  subject: 'Weekly competitor store digest: ' + coverage,\n  htmlBody: '<h2>Weekly competitor store digest</h2><p>' + esc(coverage) + '</p>'\n    + (alreadyRecordedCount ? '<p>Already recorded: ' + alreadyRecordedCount + '</p>' : '')\n    + table([\"Domain\",\"Store\",\"Status\",\"Tier\",\"Change score\",\"Sampled products\",\"Median price\",\"Theme\",\"Apps added\",\"Apps removed\",\"Top types added\",\"Top types removed\",\"Alerts\"], rows)\n    + (missing.length ? '<h2>Stores with no result</h2><ul>'\n      + missing.map((domain) => '<li>' + esc(domain) + '</li>').join('') + '</ul>' : ''),\n} }];"
+      },
+      "id": "sf-shopify-digest",
+      "name": "Build Competitor Store Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        930
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Config').first().json.digestRecipientEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.htmlBody }}",
+        "options": {}
+      },
+      "id": "sf-shopify-gmail",
+      "name": "Send Competitor Store Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2260,
+        930
+      ]
+    }
+  ],
+  "connections": {
+    "Mondays at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Shopify History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Shopify History": {
+      "main": [
+        [
+          {
+            "node": "Read Shopify Review Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Shopify Review Queue": {
+      "main": [
+        [
+          {
+            "node": "Normalize Competitor Stores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Competitor Stores": {
+      "main": [
+        [
+          {
+            "node": "Any Competitor Stores?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Competitor Stores?": {
+      "main": [
+        [
+          {
+            "node": "Analyze Stores via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Competitor Stores Configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Stores via Apify": {
+      "main": [
+        [
+          {
+            "node": "Compare Shopify Snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Shopify Snapshots": {
+      "main": [
+        [
+          {
+            "node": "Valid Shopify Snapshot?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Needs Shopify Alert?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Competitor Store Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Shopify Snapshot?": {
+      "main": [
+        [
+          {
+            "node": "Append Shopify History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Dataset Result?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Dataset Result?": {
+      "main": [
+        [
+          {
+            "node": "Append Shopify Review Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Shopify Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send Shopify Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Competitor Store Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Competitor Store Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

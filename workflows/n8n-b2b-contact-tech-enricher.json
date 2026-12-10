@@ -1,86 +1,198 @@
 {
-  "name": "B2B Website Contact, Email, Tech Stack & DACH Impressum Enricher",
+  "name": "B2B Contact & Tech Enricher with ICP Alerts",
   "nodes": [
     {
       "parameters": {
-        "content": "## B2B Domain Contact, Tech Stack & DACH Impressum Enricher\n\nBatch-enriches a list of company domains using pure HTTP (no headless browser): extracts public business emails, social profiles, pricing/hiring signals, 35+ tech stack fingerprints, and German/Austrian/Swiss *Impressum* legal entity data.\n\n### Setup (2 minutes)\n1. Get an Apify API token (free tier includes $5/mo credit): https://console.apify.com/settings/integrations\n2. Set `APIFY_API_TOKEN` in n8n environment variables.\n3. Replace the sample `domains` array in **Input Prospect Domains** (or connect Google Sheets / Airtable / HubSpot).\n4. Connect your CRM node to **Qualified Leads (Email Found)**; dead/unreachable domains automatically route to the bottom branch at `$0` retryable error cost.",
-        "height": 320,
-        "width": 440,
+        "content": "## B2B contact & tech enrichment\nBind Apify HTTP Header Auth (Authorization: Bearer <APIFY_TOKEN>), Google Sheets, Slack and Gmail credentials. Replace the example values in **Config**. Use a Slack channel ID and scope the sheet and inbox to authorized recipients of public business contact data.\n\nCreate the two tabs with the header names shown in the relevant notes. Run manually before enabling the daily schedule. Use the workflow timezone and let each execution finish before starting another.\n\nIf the JavaScript runner does not expose URL, allow the built-in url module with NODE_FUNCTION_ALLOW_BUILTIN on the runner.",
+        "height": 380,
+        "width": 540,
         "color": 4
       },
-      "id": "sf-b2b-note-1",
-      "name": "Setup & Overview",
+      "id": "sf-b2b-setup",
+      "name": "Setup",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [140, -60]
+      "position": [
+        60,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Deduplicate before spending\nCompare normalized hostnames against EnrichedDomains and the current batch. Process at most maxDomainsPerRun. The workflow skips Apify when there are no new domains.\n\n**EnrichedDomains** columns: domain, finalUrl, status, checkedAt, icpScore, icpTier, hasEmail, primaryEmail, allEmails, linkedin, x, github, youtube, facebook, b2b, pricingPage, freeTrial, careersPage, hiringCountHint, techStack, matchedTechText, entityName, vatId, regNumber, country.",
+        "height": 380,
+        "width": 740,
+        "color": 5
+      },
+      "id": "sf-b2b-intake-note",
+      "name": "Ledger & batch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Deterministic ICP score\nB2B 25, pricing 20, free trial 10, public email 20, careers 5, hiring hint 5 and matching technologies 5 each (maximum 15). Hot requires the configured score and an email. Warm starts at 50. Use Actor tech identifiers such as hubspot or nextjs.\n\n**RetryQueue** columns: domain, finalUrl, status, httpStatus, checkedAt, actorEventBillable.\n\nThe Actor charges no event for error_retryable. Parked, DNS-dead and HTTP 4xx results can be billed. Remove permanently rejected domains from Config to avoid repeat verification.",
+        "height": 380,
+        "width": 920,
+        "color": 6
+      },
+      "id": "sf-b2b-scoring-note",
+      "name": "Scoring & review",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Delivery\nAppend successful records to the ledger before routing hot accounts to individual Slack alerts and sending a single Gmail digest of all successful accounts.",
+        "height": 380,
+        "width": 940,
+        "color": 3
+      },
+      "id": "sf-b2b-delivery-note",
+      "name": "Notifications",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "sf-b2b-schedule",
+      "name": "Daily 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        320
+      ]
     },
     {
       "parameters": {},
-      "id": "sf-b2b-trigger-1",
+      "id": "sf-b2b-manual",
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [180, 320]
+      "position": [
+        120,
+        520
+      ]
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
             {
-              "id": "domains-arr",
-              "name": "domains",
-              "value": "={{ [\"n8n.io\", \"linear.app\", \"cal.com\"] }}",
+              "id": "sf-b2b-cfg-seedDomains",
+              "name": "seedDomains",
+              "value": "={{ [\"example.com\",\"example.org\"] }}",
               "type": "array"
+            },
+            {
+              "id": "sf-b2b-cfg-targetTechStack",
+              "name": "targetTechStack",
+              "value": "={{ [\"hubspot\",\"stripe\",\"nextjs\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "sf-b2b-cfg-minIcpScore",
+              "name": "minIcpScore",
+              "value": 70,
+              "type": "number"
+            },
+            {
+              "id": "sf-b2b-cfg-googleSheetId",
+              "name": "googleSheetId",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-b2b-cfg-slackChannel",
+              "name": "slackChannel",
+              "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-b2b-cfg-digestRecipientEmail",
+              "name": "digestRecipientEmail",
+              "value": "alerts@example.com",
+              "type": "string"
+            },
+            {
+              "id": "sf-b2b-cfg-maxDomainsPerRun",
+              "name": "maxDomainsPerRun",
+              "value": 20,
+              "type": "number"
             }
           ]
         },
         "options": {}
       },
-      "id": "sf-b2b-set-2",
-      "name": "Input Prospect Domains",
+      "id": "sf-b2b-config",
+      "name": "Config",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [420, 320]
+      "position": [
+        360,
+        420
+      ]
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/signalforge_mcp~b2b-domain-verifier-mcp/run-sync-get-dataset-items",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "=Bearer {{ $env.APIFY_API_TOKEN }}"
-            },
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            }
-          ]
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
         },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ domains: $json.domains, concurrency: 5 }) }}",
-        "options": {
-          "timeout": 90000
-        }
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "EnrichedDomains"
+        },
+        "options": {}
       },
-      "id": "sf-b2b-http-3",
-      "name": "Enrich Domains via Apify",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [680, 320]
+      "id": "sf-b2b-read",
+      "name": "Read Enriched Domains",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        420
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "return $input.all().map(({ json: d }) => {\n  const emails = d.contacts?.emails || [];\n  const socials = d.contacts?.socials || {};\n  const tech = d.techStack || [];\n  return {\n    json: {\n      domain: d.domain,\n      status: d.status,\n      hasEmail: emails.length > 0,\n      primaryEmail: emails[0] || null,\n      allEmails: emails.join(', '),\n      linkedin: socials.linkedin || null,\n      hasPricingPage: Boolean(d.signals?.hasPricingPage),\n      isHiring: Boolean(d.signals?.hasCareersPage),\n      techStack: tech.join(', '),\n      legalEntity: d.legal?.entityName || null,\n      vatId: d.legal?.vatId || null,\n    },\n  };\n});"
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeDomain(raw) {\n  if (typeof raw !== 'string' || !raw.trim()) return '';\n  const value = raw.trim();\n  const hasScheme = /^[a-z][a-z\\d+.-]*:/i.test(value) && !/^[^:/?#]+:\\d+(?:[/?#]|$)/.test(value);\n  try {\n    const url = new URL(hasScheme ? value : value.startsWith('//') ? 'https:' + value : 'https://' + value);\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    // Preserve the existing input form for ASCII seeds.\n    const input = /^[\\x00-\\x7f]+$/.test(value) ? value\n      : !hasScheme && !/[/?#]/.test(value) ? url.host : url.href;\n    return { key: url.host, input };\n  } catch {\n    return '';\n  }\n}\nconst cfg = $('Config').first().json;\nconst limit = Number(cfg.maxDomainsPerRun);\nif (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Set maxDomainsPerRun from 1 to 100');\nconst seen = new Set($input.all().map(({ json }) => normalizeDomain(json.domain)?.key).filter(Boolean));\nconst domains = [];\nfor (const seed of cfg.seedDomains) {\n  const domain = normalizeDomain(seed);\n  if (!domain || seen.has(domain.key)) continue;\n  seen.add(domain.key);\n  domains.push(domain.input);\n  if (domains.length === limit) break;\n}\nreturn [{ json: { domains } }];"
       },
-      "id": "sf-b2b-code-4",
-      "name": "Flatten CRM Fields",
+      "id": "sf-b2b-dedup",
+      "name": "Select Net-New Domains",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [940, 320]
+      "position": [
+        840,
+        420
+      ]
     },
     {
       "parameters": {
@@ -88,25 +200,18 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "strict",
+            "version": 2
           },
           "conditions": [
             {
-              "id": "status-ok",
-              "leftValue": "={{ $json.status }}",
-              "rightValue": "ok",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            },
-            {
-              "id": "has-email",
-              "leftValue": "={{ $json.hasEmail }}",
+              "id": "sf-b2b-condition-any",
+              "leftValue": "={{ $json.domains.length > 0 }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
-                "operation": "true"
+                "operation": "true",
+                "singleValue": true
               }
             }
           ],
@@ -114,50 +219,763 @@
         },
         "options": {}
       },
-      "id": "sf-b2b-if-5",
-      "name": "Qualified Lead (OK + Email)?",
+      "id": "sf-b2b-any",
+      "name": "Any Net-New Domains?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1180, 320]
+      "position": [
+        1080,
+        420
+      ]
     },
     {
       "parameters": {},
-      "id": "sf-b2b-noop-6",
-      "name": "Qualified Leads (Connect CRM / Sheets)",
+      "id": "sf-b2b-none",
+      "name": "No New Domains",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
-      "position": [1440, 240]
+      "position": [
+        1320,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/signalforge_mcp~b2b-domain-verifier-mcp/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ domains: $json.domains, maxPagesPerDomain: 3, extractImpressum: true, concurrency: 5 }) }}",
+        "options": {
+          "timeout": 305000
+        }
+      },
+      "id": "sf-b2b-fetch",
+      "name": "Verify Domains via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $input.all().flatMap(({ json }) => Array.isArray(json) ? json\n  : Array.isArray(json.data) ? json.data : [json]);\nif (!records.length || records.some((record) => typeof record.status !== 'string')) {\n  throw new Error('Expected Apify dataset rows with status');\n}\nconst cfg = $('Config').first().json;\nconst threshold = Number(cfg.minIcpScore);\nif (!Number.isInteger(threshold) || threshold < 0 || threshold > 100) throw new Error('Set minIcpScore from 0 to 100');\nconst targets = new Set(cfg.targetTechStack.map((tech) => tech.trim().toLowerCase()));\nreturn records.map((d) => {\n  const { emails, socials, signals, legal, techStack } = d;\n  const hasEmail = emails.length > 0;\n  const matchedTech = [...new Set(techStack.filter((tech) => targets.has(tech.toLowerCase())))].sort();\n  const icpScore = (signals.b2b ? 25 : 0) + (signals.pricingPage ? 20 : 0)\n    + (signals.freeTrial ? 10 : 0) + (hasEmail ? 20 : 0) + (signals.careersPage ? 5 : 0)\n    + (signals.hiringCountHint > 0 ? 5 : 0) + Math.min(matchedTech.length * 5, 15);\n  const icpTier = icpScore >= threshold && hasEmail ? 'hot' : icpScore >= 50 ? 'warm' : 'review';\n  return { json: {\n    domain: d.domain, finalUrl: d.finalUrl, status: d.status, httpStatus: d.httpStatus,\n    checkedAt: d.checkedAt, actorEventBillable: d.status !== 'error_retryable',\n    hasEmail, primaryEmail: emails[0] ?? null, allEmails: emails.join(', '),\n    ...socials, ...signals, ...legal, techStack: techStack.join(', '),\n    icpScore, icpTier, matchedTech, matchedTechText: matchedTech.join(', '),\n  } };\n});"
+      },
+      "id": "sf-b2b-score",
+      "name": "Flatten and Score Accounts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-b2b-condition-status",
+              "leftValue": "={{ $json.status === \"ok\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-b2b-status",
+      "name": "Verification OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "EnrichedDomains"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "finalUrl": "={{ $json.finalUrl ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "icpScore": "={{ $json.icpScore ?? \"\" }}",
+            "icpTier": "={{ $json.icpTier ?? \"\" }}",
+            "hasEmail": "={{ $json.hasEmail ?? \"\" }}",
+            "primaryEmail": "={{ $json.primaryEmail ?? \"\" }}",
+            "allEmails": "={{ $json.allEmails ?? \"\" }}",
+            "linkedin": "={{ $json.linkedin ?? \"\" }}",
+            "x": "={{ $json.x ?? \"\" }}",
+            "github": "={{ $json.github ?? \"\" }}",
+            "youtube": "={{ $json.youtube ?? \"\" }}",
+            "facebook": "={{ $json.facebook ?? \"\" }}",
+            "b2b": "={{ $json.b2b ?? \"\" }}",
+            "pricingPage": "={{ $json.pricingPage ?? \"\" }}",
+            "freeTrial": "={{ $json.freeTrial ?? \"\" }}",
+            "careersPage": "={{ $json.careersPage ?? \"\" }}",
+            "hiringCountHint": "={{ $json.hiringCountHint ?? \"\" }}",
+            "techStack": "={{ $json.techStack ?? \"\" }}",
+            "matchedTechText": "={{ $json.matchedTechText ?? \"\" }}",
+            "entityName": "={{ $json.entityName ?? \"\" }}",
+            "vatId": "={{ $json.vatId ?? \"\" }}",
+            "regNumber": "={{ $json.regNumber ?? \"\" }}",
+            "country": "={{ $json.country ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalUrl",
+              "displayName": "finalUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "icpScore",
+              "displayName": "icpScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "icpTier",
+              "displayName": "icpTier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hasEmail",
+              "displayName": "hasEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "primaryEmail",
+              "displayName": "primaryEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "allEmails",
+              "displayName": "allEmails",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "linkedin",
+              "displayName": "linkedin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "x",
+              "displayName": "x",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "github",
+              "displayName": "github",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "youtube",
+              "displayName": "youtube",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "facebook",
+              "displayName": "facebook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "b2b",
+              "displayName": "b2b",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pricingPage",
+              "displayName": "pricingPage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "freeTrial",
+              "displayName": "freeTrial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "careersPage",
+              "displayName": "careersPage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hiringCountHint",
+              "displayName": "hiringCountHint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "techStack",
+              "displayName": "techStack",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "matchedTechText",
+              "displayName": "matchedTechText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "entityName",
+              "displayName": "entityName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vatId",
+              "displayName": "vatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "regNumber",
+              "displayName": "regNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-b2b-append",
+      "name": "Append Enriched Domains",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2040,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "RetryQueue"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "finalUrl": "={{ $json.finalUrl ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "httpStatus": "={{ $json.httpStatus ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "actorEventBillable": "={{ $json.actorEventBillable ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalUrl",
+              "displayName": "finalUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "httpStatus",
+              "displayName": "httpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actorEventBillable",
+              "displayName": "actorEventBillable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-b2b-review",
+      "name": "Append Retry Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2040,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Flatten and Score Accounts').all().filter(({ json }) => json.status === 'ok');"
+      },
+      "id": "sf-b2b-logged",
+      "name": "Select Logged Accounts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-b2b-condition-hot",
+              "leftValue": "={{ $json.icpScore >= $('Config').first().json.minIcpScore && $json.hasEmail }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-b2b-hot",
+      "name": "Hot ICP?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2520,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannel }}"
+        },
+        "text": "={{ \"Hot ICP: \" + $json.domain + \" (\" + $json.icpScore + \"/100)\\nPublic email: \" + $json.primaryEmail + \"\\nMatched tech: \" + ($json.matchedTechText || \"none\") }}",
+        "otherOptions": {}
+      },
+      "id": "sf-b2b-slack",
+      "name": "Send Hot ICP Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2760,
+        220
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {},
-      "id": "sf-b2b-noop-7",
-      "name": "Needs Manual Review / No Public Email",
+      "id": "sf-b2b-calm",
+      "name": "Digest Only",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
-      "position": [1440, 420]
+      "position": [
+        2760,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nfunction table(headings, rows) {\n  const cells = (values, tag) => values.map((value) => '<' + tag\n    + ' style=\"padding:8px;border-bottom:1px solid #ddd;text-align:left\">' + esc(value) + '</' + tag + '>').join('');\n  return '<table style=\"border-collapse:collapse;width:100%\"><thead><tr>' + cells(headings, 'th')\n    + '</tr></thead><tbody>' + rows.map((row) => '<tr>' + cells(row, 'td') + '</tr>').join('')\n    + '</tbody></table>';\n}\nconst accounts = $input.all().map(({ json }) => json)\n  .sort((a, b) => b.icpScore - a.icpScore || a.domain.localeCompare(b.domain));\nconst rows = accounts.map((d) => [d.domain, d.icpScore, d.icpTier, d.primaryEmail, d.matchedTechText]);\nreturn [{ json: {\n  subject: 'B2B enrichment: ' + accounts.length + ' new accounts',\n  htmlBody: '<h2>New B2B accounts</h2>' + table(['Domain', 'ICP score', 'Tier', 'Public email', 'Matched tech'], rows),\n} }];"
+      },
+      "id": "sf-b2b-digest",
+      "name": "Build Account Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2520,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Config').first().json.digestRecipientEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.htmlBody }}",
+        "options": {}
+      },
+      "id": "sf-b2b-gmail",
+      "name": "Send Account Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2760,
+        620
+      ]
     }
   ],
   "connections": {
-    "Manual Trigger": {
-      "main": [[{ "node": "Input Prospect Domains", "type": "main", "index": 0 }]]
-    },
-    "Input Prospect Domains": {
-      "main": [[{ "node": "Enrich Domains via Apify", "type": "main", "index": 0 }]]
-    },
-    "Enrich Domains via Apify": {
-      "main": [[{ "node": "Flatten CRM Fields", "type": "main", "index": 0 }]]
-    },
-    "Flatten CRM Fields": {
-      "main": [[{ "node": "Qualified Lead (OK + Email)?", "type": "main", "index": 0 }]]
-    },
-    "Qualified Lead (OK + Email)?": {
+    "Daily 9 AM": {
       "main": [
-        [{ "node": "Qualified Leads (Connect CRM / Sheets)", "type": "main", "index": 0 }],
-        [{ "node": "Needs Manual Review / No Public Email", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Enriched Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Enriched Domains": {
+      "main": [
+        [
+          {
+            "node": "Select Net-New Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Net-New Domains": {
+      "main": [
+        [
+          {
+            "node": "Any Net-New Domains?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Net-New Domains?": {
+      "main": [
+        [
+          {
+            "node": "Verify Domains via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No New Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Domains via Apify": {
+      "main": [
+        [
+          {
+            "node": "Flatten and Score Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten and Score Accounts": {
+      "main": [
+        [
+          {
+            "node": "Verification OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verification OK?": {
+      "main": [
+        [
+          {
+            "node": "Append Enriched Domains",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Retry Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Enriched Domains": {
+      "main": [
+        [
+          {
+            "node": "Select Logged Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Logged Accounts": {
+      "main": [
+        [
+          {
+            "node": "Hot ICP?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Account Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot ICP?": {
+      "main": [
+        [
+          {
+            "node": "Send Hot ICP Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Digest Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Account Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Account Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
-  "meta": { "templateCredsSetupCompleted": false }
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
 }

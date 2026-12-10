@@ -1,0 +1,46 @@
+{
+  "mcpServers": {
+    "ai-search-geo-auditor-mcp": {
+      "type": "http",
+      "url": "https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <APIFY_TOKEN>"
+      }
+    },
+    "ats-jobs-scraper-mcp": {
+      "type": "http",
+      "url": "https://signalforge-mcp--ats-jobs-scraper-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <APIFY_TOKEN>"
+      }
+    },
+    "b2b-domain-verifier-mcp": {
+      "type": "http",
+      "url": "https://signalforge-mcp--b2b-domain-verifier-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <APIFY_TOKEN>"
+      }
+    },
+    "b2b-trust-center-mcp": {
+      "type": "http",
+      "url": "https://signalforge-mcp--b2b-trust-center-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <APIFY_TOKEN>"
+      }
+    },
+    "pdf-to-markdown-mcp": {
+      "type": "http",
+      "url": "https://signalforge-mcp--pdf-to-markdown-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <APIFY_TOKEN>"
+      }
+    },
+    "shopify-store-intel": {
+      "type": "http",
+      "url": "https://signalforge-mcp--shopify-store-intel.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <APIFY_TOKEN>"
+      }
+    }
+  }
+}

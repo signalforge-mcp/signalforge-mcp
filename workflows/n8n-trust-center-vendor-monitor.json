@@ -1,0 +1,1111 @@
+{
+  "name": "Vendor Trust Center & Compliance Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup\nBind Apify HTTP Header Auth (Authorization: Bearer <APIFY_TOKEN>), Google Sheets, Slack and Gmail credentials. Replace the example domains, spreadsheet ID, Slack channel ID and recipient in Config. Submit up to 50 targets per run. Run manually before enabling the Monday schedule in the workflow timezone. Run one execution at a time.\n\nIf the JS runner does not expose URL, allow the built-in url module with NODE_FUNCTION_ALLOW_BUILTIN on the runner.\n\nThe Apify Store listing is pending. Use after you have access to the Actor.",
+        "height": 400,
+        "width": 530,
+        "color": 4
+      },
+      "id": "sf-trust-setup",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Google Sheets snapshots\nCreate the tabs and paste the headers into the first row. Preserve checkedAt in ISO 8601 and keep list values as JSON. Compare with the latest eligible TrustHistory snapshot strictly before the current result. A domain and checkedAt pair already recorded in either tab skips writes and Slack alerts.\n\n**TrustHistory**\n\ndomain, status, checkedAt, finalUrl, httpStatus, actorEventBillable, trustScore, previousTrustScore, scoreDelta, grade, trustCenterFound, previousTrustCenterFound, trustCenterPlatform, requiresNdaAccess, certifications, addedCertifications, removedCertifications, hasSoc2, hasIso27001, securityTxtExists, securityTxtValid, securityTxtExpired, securityTxtExpires, ssoSaml, encryptionAtRest, encryptionInTransit, penTestMentioned, bugBounty, subprocessorsListed, dpaAvailable, issues, riskTier, needsAlert, alertReasons",
+        "height": 400,
+        "width": 900,
+        "color": 5
+      },
+      "id": "sf-trust-history-note",
+      "name": "Snapshot history",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Alert rules\nCritical alerts cover score drops at or above the threshold, scores below the floor, disappearing trust centers and loss of SOC 2 or ISO 27001 disclosure. Warnings cover expired or newly invalid security.txt and loss of SSO/SAML, subprocessor disclosure or DPA availability. Scores and certifications reflect public evidence only.",
+        "height": 400,
+        "width": 760,
+        "color": 6
+      },
+      "id": "sf-trust-alerts-note",
+      "name": "Alert rules",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1550,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Queue and digest\n**TrustRetryQueue**\n\ndomain, status, checkedAt, finalUrl, httpStatus, actorEventBillable, issues.\n\nOnly error_retryable is exempt from the Actor event charge. One email includes every returned status and lists missing targets, including when Apify returns an empty dataset.",
+        "height": 400,
+        "width": 780,
+        "color": 3
+      },
+      "id": "sf-trust-digest-note",
+      "name": "Review and digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2340,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "sf-trust-schedule",
+      "name": "Mondays at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-trust-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sf-trust-cfg-domains",
+              "name": "domains",
+              "value": "={{ [\"example.com\",\"example.org\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "sf-trust-cfg-scoreDropThreshold",
+              "name": "scoreDropThreshold",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "sf-trust-cfg-minAlertScore",
+              "name": "minAlertScore",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "sf-trust-cfg-googleSheetId",
+              "name": "googleSheetId",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-trust-cfg-slackChannel",
+              "name": "slackChannel",
+              "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-trust-cfg-digestRecipientEmail",
+              "name": "digestRecipientEmail",
+              "value": "alerts@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sf-trust-config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "TrustHistory"
+        },
+        "options": {}
+      },
+      "id": "sf-trust-read",
+      "name": "Read Trust History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "TrustRetryQueue"
+        },
+        "options": {}
+      },
+      "id": "sf-trust-read-queue",
+      "name": "Read Trust Retry Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        220
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeDomain(raw) {\n  if (typeof raw !== 'string' || !raw.trim()) return '';\n  const value = raw.trim();\n  const hasScheme = /^[a-z][a-z\\d+.-]*:/i.test(value) && !/^[^:/?#]+:\\d+(?:[/?#]|$)/.test(value);\n  try {\n    const url = new URL(hasScheme ? value : value.startsWith('//') ? 'https:' + value : 'https://' + value);\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    // Preserve the existing input form for ASCII seeds.\n    const input = /^[\\x00-\\x7f]+$/.test(value) ? value\n      : !hasScheme && !/[/?#]/.test(value) ? url.host : url.href;\n    return { key: url.host, input };\n  } catch {\n    return '';\n  }\n}\n\nconst cfg = $('Config').first().json;\nif (!Number.isInteger(cfg.scoreDropThreshold) || cfg.scoreDropThreshold < 1 || cfg.scoreDropThreshold > 100) {\n  throw new Error('Set scoreDropThreshold from 1 to 100');\n}\nif (!Number.isInteger(cfg.minAlertScore) || cfg.minAlertScore < 0 || cfg.minAlertScore > 100) {\n  throw new Error('Set minAlertScore from 0 to 100');\n}\nconst targets = new Map();\nfor (const raw of cfg.domains) {\n  const target = normalizeDomain(raw);\n  if (target && !targets.has(target.key)) targets.set(target.key, target.input);\n}\nif (targets.size > 50) throw new Error('Use up to 50 targets per synchronous run');\nreturn [{ json: { domains: [...targets.values()], submittedDomains: [...targets.keys()] } }];"
+      },
+      "id": "sf-trust-normalize",
+      "name": "Normalize Vendor Domains",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-trust-condition-any",
+              "leftValue": "={{ $json.domains.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-trust-any",
+      "name": "Any Vendor Domains?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1080,
+        420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-trust-empty",
+      "name": "No Vendor Domains Configured",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/signalforge_mcp~b2b-trust-center-mcp/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ domains: $json.domains, checkSubdomains: true, checkSecurityTxt: true, concurrency: 5, timeoutMs: 10000 }) }}",
+        "options": {
+          "timeout": 305000
+        }
+      },
+      "id": "sf-trust-request",
+      "name": "Audit Vendors via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeDomain(raw) {\n  if (typeof raw !== 'string' || !raw.trim()) return '';\n  const value = raw.trim();\n  const hasScheme = /^[a-z][a-z\\d+.-]*:/i.test(value) && !/^[^:/?#]+:\\d+(?:[/?#]|$)/.test(value);\n  try {\n    const url = new URL(hasScheme ? value : value.startsWith('//') ? 'https:' + value : 'https://' + value);\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    // Preserve the existing input form for ASCII seeds.\n    const input = /^[\\x00-\\x7f]+$/.test(value) ? value\n      : !hasScheme && !/[/?#]/.test(value) ? url.host : url.href;\n    return { key: url.host, input };\n  } catch {\n    return '';\n  }\n}\n\nconst input = $input.all();\nconst emptyObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)\n  && Object.keys(value).length === 0;\nconst records = input.every(({ json }) => emptyObject(json))\n  ? [] : input.flatMap(({ json }) => Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [json]);\nif (!records.length) return [{ json: { status: 'empty_dataset', emptyDataset: true } }];\n\nconst cfg = $('Config').first().json;\nconst isTimestamp = (value) => typeof value === 'string' && /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:?\\d\\d)$/.test(value)\n  && Number.isFinite(Date.parse(value));\nconst isStringList = (value, max = Infinity) => Array.isArray(value) && value.length <= max\n  && value.every((item) => typeof item === 'string' && item.trim().length > 0);\nconst sortedUnique = (list) => [...new Set(list)].sort();\nfunction readList(value) {\n  try {\n    const list = Array.isArray(value) ? value : JSON.parse(value);\n    return isStringList(list) ? sortedUnique(list) : null;\n  } catch {\n    return null;\n  }\n}\nfunction normalizeSnapshotDomain(raw) {\n  // Actor rows already contain an authority. Keep a port that was non-default for the submitted scheme.\n  const value = typeof raw === 'string' ? raw.trim() : '';\n  const authority = /^[a-z0-9.-]+\\.?\\:443$|^\\[[a-f0-9:]+\\]:443$/i.test(value);\n  return normalizeDomain(authority ? 'http://' + value : value)?.key;\n}\nfunction recordDomain(record, submitted, seen, index) {\n  const domain = normalizeSnapshotDomain(record?.domain);\n  if (!domain || !submitted.has(domain) || seen.has(domain) || !isTimestamp(record.checkedAt)) {\n    throw new Error('Malformed, unexpected or duplicate Apify dataset row ' + (index + 1));\n  }\n  seen.add(domain);\n  return domain;\n}\nfunction historyByDomain(items, isEligible) {\n  const history = new Map();\n  for (const { json: row } of items) {\n    const domain = normalizeSnapshotDomain(row.domain);\n    if (!domain || !isTimestamp(row.checkedAt) || !isEligible(row)) continue;\n    if (!history.has(domain)) history.set(domain, []);\n    history.get(domain).push({ ...row, timestamp: Date.parse(row.checkedAt) });\n  }\n  for (const rows of history.values()) rows.sort((a, b) => b.timestamp - a.timestamp);\n  return history;\n}\n\nconst controls = ['ssoSaml', 'encryptionAtRest', 'encryptionInTransit', 'penTestMentioned',\n  'bugBounty', 'subprocessorsListed', 'dpaAvailable'];\nconst criticalControls = ['ssoSaml', 'subprocessorsListed', 'dpaAvailable'];\nconst statuses = ['ok', 'parked', 'dns_dead', 'http_4xx', 'error_retryable'];\nconst isScore = (value) => Number.isInteger(value) && value >= 0 && value <= 100;\nconst isBoolean = (value) => typeof value === 'boolean';\nconst optionalString = (value) => value === null || (typeof value === 'string' && value.length > 0);\nconst readBool = (value) => {\n  const text = String(value ?? '').trim().toLowerCase();\n  return text === 'true' ? true : text === 'false' ? false : null;\n};\nconst historyRows = $('Read Trust History').all();\nconst snapshotKey = (domain, checkedAt) => domain + '|' + checkedAt;\nconst recorded = new Set([...historyRows, ...$('Read Trust Retry Queue').all()]\n  .map(({ json: row }) => snapshotKey(normalizeSnapshotDomain(row.domain), row.checkedAt)));\nconst history = historyByDomain(historyRows, (row) =>\n  row.status === 'ok' && String(row.trustScore ?? '').trim() !== '' && isScore(Number(row.trustScore)));\nconst hasSoc2Disclosure = (certs) => certs.some((cert) => /^SOC 2(?: Type I{1,2})?$/.test(cert));\nconst submitted = new Set($('Normalize Vendor Domains').first().json.submittedDomains);\nconst seen = new Set();\n\nreturn records.map((record, index) => {\n  const domain = recordDomain(record, submitted, seen, index);\n  const { status, trustScore, trustCenter, certifications, securityTxt, issues, checkedAt } = record;\n  const ok = status === 'ok';\n  if (!statuses.includes(status) || (ok ? !isScore(trustScore) : trustScore !== null)\n    || (ok ? !['A', 'B', 'C', 'D', 'F'].includes(record.grade) : record.grade !== null)\n    || !optionalString(record.finalUrl)\n    || !(record.httpStatus === null || (Number.isInteger(record.httpStatus) && record.httpStatus >= 100 && record.httpStatus <= 599))\n    || !isBoolean(trustCenter?.found) || !isBoolean(trustCenter.requiresNdaAccess)\n    || ![null, 'vanta', 'drata', 'safebase', 'secureframe', 'conveyor', 'whistic', 'custom'].includes(trustCenter.platform)\n    || !isBoolean(securityTxt?.exists) || !isBoolean(securityTxt.valid)\n    || !(securityTxt.expired === null || isBoolean(securityTxt.expired))\n    || !(securityTxt.expires === null || isTimestamp(securityTxt.expires))\n    || !controls.every((key) => isBoolean(record.controls?.[key]))\n    || !isStringList(certifications, 12) || !isStringList(issues, 8)) {\n    throw new Error('Malformed Apify trust dataset row ' + (index + 1));\n  }\n\n  const alreadyRecorded = recorded.has(snapshotKey(domain, checkedAt));\n  const prior = alreadyRecorded ? undefined : history.get(domain)?.find((row) => row.timestamp < Date.parse(checkedAt));\n  const previousTrustScore = prior ? Number(prior.trustScore) : null;\n  const scoreDelta = ok && prior ? trustScore - previousTrustScore : null;\n  const previousTrustCenterFound = readBool(prior?.trustCenterFound);\n  const certs = sortedUnique(certifications);\n  const priorCerts = readList(prior?.certifications);\n  const hasSoc2 = hasSoc2Disclosure(certs);\n  const hasIso27001 = certs.includes('ISO 27001');\n  const addedCertifications = ok && priorCerts ? certs.filter((cert) => !priorCerts.includes(cert)) : [];\n  const removedCertifications = ok && priorCerts ? priorCerts.filter((cert) => !certs.includes(cert)) : [];\n  const mappedControls = Object.fromEntries(controls.map((key) => [key, record.controls[key]]));\n  const critical = [];\n  const warnings = [];\n  if (ok && !alreadyRecorded) {\n    if (scoreDelta !== null && scoreDelta <= -cfg.scoreDropThreshold) critical.push('Score dropped ' + (-scoreDelta) + ' points');\n    if (trustScore < cfg.minAlertScore) critical.push('Score below ' + cfg.minAlertScore);\n    if (previousTrustCenterFound === true && !trustCenter.found) critical.push('Trust center disappeared');\n    if ((readBool(prior?.hasSoc2) ?? hasSoc2Disclosure(priorCerts ?? [])) && !hasSoc2) critical.push('SOC 2 disclosure removed');\n    if ((readBool(prior?.hasIso27001) ?? (priorCerts ?? []).includes('ISO 27001')) && !hasIso27001) critical.push('ISO 27001 disclosure removed');\n    if (securityTxt.expired === true) warnings.push('security.txt expired');\n    if (readBool(prior?.securityTxtValid) === true && !securityTxt.valid) warnings.push('security.txt became invalid');\n    for (const control of criticalControls) {\n      if (readBool(prior?.[control]) === true && !mappedControls[control]) warnings.push('Control lost: ' + control);\n    }\n  }\n  const alertReasons = [...critical, ...warnings];\n  return { json: {\n    domain, status, checkedAt, alreadyRecorded, finalUrl: record.finalUrl, httpStatus: record.httpStatus,\n    actorEventBillable: status !== 'error_retryable', trustScore, previousTrustScore, scoreDelta, grade: record.grade,\n    trustCenterFound: trustCenter.found, previousTrustCenterFound, trustCenterPlatform: trustCenter.platform,\n    requiresNdaAccess: trustCenter.requiresNdaAccess, certifications: certs, addedCertifications, removedCertifications,\n    hasSoc2, hasIso27001, securityTxtExists: securityTxt.exists, securityTxtValid: securityTxt.valid,\n    securityTxtExpired: securityTxt.expired, securityTxtExpires: securityTxt.expires, ...mappedControls,\n    issues, needsAlert: alertReasons.length > 0, alertReasons,\n    riskTier: !ok ? 'review' : critical.length ? 'critical' : warnings.length ? 'warning' : 'healthy',\n  } };\n});"
+      },
+      "id": "sf-trust-compare",
+      "name": "Compare Trust Snapshots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-trust-condition-valid",
+              "leftValue": "={{ !$json.alreadyRecorded && $json.status === \"ok\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-trust-valid",
+      "name": "Audit OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "TrustHistory"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "finalUrl": "={{ $json.finalUrl ?? \"\" }}",
+            "httpStatus": "={{ $json.httpStatus ?? \"\" }}",
+            "actorEventBillable": "={{ $json.actorEventBillable ?? \"\" }}",
+            "trustScore": "={{ $json.trustScore ?? \"\" }}",
+            "previousTrustScore": "={{ $json.previousTrustScore ?? \"\" }}",
+            "scoreDelta": "={{ $json.scoreDelta ?? \"\" }}",
+            "grade": "={{ $json.grade ?? \"\" }}",
+            "trustCenterFound": "={{ $json.trustCenterFound ?? \"\" }}",
+            "previousTrustCenterFound": "={{ $json.previousTrustCenterFound ?? \"\" }}",
+            "trustCenterPlatform": "={{ $json.trustCenterPlatform ?? \"\" }}",
+            "requiresNdaAccess": "={{ $json.requiresNdaAccess ?? \"\" }}",
+            "certifications": "={{ JSON.stringify($json.certifications ?? []) }}",
+            "addedCertifications": "={{ JSON.stringify($json.addedCertifications ?? []) }}",
+            "removedCertifications": "={{ JSON.stringify($json.removedCertifications ?? []) }}",
+            "hasSoc2": "={{ $json.hasSoc2 ?? \"\" }}",
+            "hasIso27001": "={{ $json.hasIso27001 ?? \"\" }}",
+            "securityTxtExists": "={{ $json.securityTxtExists ?? \"\" }}",
+            "securityTxtValid": "={{ $json.securityTxtValid ?? \"\" }}",
+            "securityTxtExpired": "={{ $json.securityTxtExpired ?? \"\" }}",
+            "securityTxtExpires": "={{ $json.securityTxtExpires ?? \"\" }}",
+            "ssoSaml": "={{ $json.ssoSaml ?? \"\" }}",
+            "encryptionAtRest": "={{ $json.encryptionAtRest ?? \"\" }}",
+            "encryptionInTransit": "={{ $json.encryptionInTransit ?? \"\" }}",
+            "penTestMentioned": "={{ $json.penTestMentioned ?? \"\" }}",
+            "bugBounty": "={{ $json.bugBounty ?? \"\" }}",
+            "subprocessorsListed": "={{ $json.subprocessorsListed ?? \"\" }}",
+            "dpaAvailable": "={{ $json.dpaAvailable ?? \"\" }}",
+            "issues": "={{ JSON.stringify($json.issues ?? []) }}",
+            "riskTier": "={{ $json.riskTier ?? \"\" }}",
+            "needsAlert": "={{ $json.needsAlert ?? \"\" }}",
+            "alertReasons": "={{ JSON.stringify($json.alertReasons ?? []) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalUrl",
+              "displayName": "finalUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "httpStatus",
+              "displayName": "httpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actorEventBillable",
+              "displayName": "actorEventBillable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "trustScore",
+              "displayName": "trustScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousTrustScore",
+              "displayName": "previousTrustScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scoreDelta",
+              "displayName": "scoreDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "grade",
+              "displayName": "grade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "trustCenterFound",
+              "displayName": "trustCenterFound",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousTrustCenterFound",
+              "displayName": "previousTrustCenterFound",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "trustCenterPlatform",
+              "displayName": "trustCenterPlatform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "requiresNdaAccess",
+              "displayName": "requiresNdaAccess",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "certifications",
+              "displayName": "certifications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "addedCertifications",
+              "displayName": "addedCertifications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "removedCertifications",
+              "displayName": "removedCertifications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hasSoc2",
+              "displayName": "hasSoc2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hasIso27001",
+              "displayName": "hasIso27001",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "securityTxtExists",
+              "displayName": "securityTxtExists",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "securityTxtValid",
+              "displayName": "securityTxtValid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "securityTxtExpired",
+              "displayName": "securityTxtExpired",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "securityTxtExpires",
+              "displayName": "securityTxtExpires",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ssoSaml",
+              "displayName": "ssoSaml",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "encryptionAtRest",
+              "displayName": "encryptionAtRest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "encryptionInTransit",
+              "displayName": "encryptionInTransit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "penTestMentioned",
+              "displayName": "penTestMentioned",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bugBounty",
+              "displayName": "bugBounty",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subprocessorsListed",
+              "displayName": "subprocessorsListed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dpaAvailable",
+              "displayName": "dpaAvailable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issues",
+              "displayName": "issues",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "riskTier",
+              "displayName": "riskTier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "needsAlert",
+              "displayName": "needsAlert",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alertReasons",
+              "displayName": "alertReasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-trust-history",
+      "name": "Append Trust History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2260,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-trust-condition-has-result",
+              "leftValue": "={{ !$json.alreadyRecorded && $json.emptyDataset !== true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-trust-has-result",
+      "name": "Has Dataset Result?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2040,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "TrustRetryQueue"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "finalUrl": "={{ $json.finalUrl ?? \"\" }}",
+            "httpStatus": "={{ $json.httpStatus ?? \"\" }}",
+            "actorEventBillable": "={{ $json.actorEventBillable ?? \"\" }}",
+            "issues": "={{ JSON.stringify($json.issues ?? []) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalUrl",
+              "displayName": "finalUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "httpStatus",
+              "displayName": "httpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actorEventBillable",
+              "displayName": "actorEventBillable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issues",
+              "displayName": "issues",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-trust-queue",
+      "name": "Append Trust Retry Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2260,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-trust-condition-alert",
+              "leftValue": "={{ $json.needsAlert === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-trust-alert",
+      "name": "Needs Trust Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        710
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannel }}"
+        },
+        "text": "={{ \"Vendor trust | \" + $json.domain + \" (\" + $json.riskTier + \")\\n\" + $json.alertReasons.join(\"\\n\") }}",
+        "otherOptions": {}
+      },
+      "id": "sf-trust-slack",
+      "name": "Send Trust Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2260,
+        710
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nfunction table(headings, rows) {\n  const cells = (values, tag) => values.map((value) => '<' + tag\n    + ' style=\"padding:8px;border-bottom:1px solid #ddd;text-align:left\">' + esc(value) + '</' + tag + '>').join('');\n  return '<table style=\"border-collapse:collapse;width:100%\"><thead><tr>' + cells(headings, 'th')\n    + '</tr></thead><tbody>' + rows.map((row) => '<tr>' + cells(row, 'td') + '</tr>').join('')\n    + '</tbody></table>';\n}\nconst results = $input.all().map(({ json }) => json).filter((row) => row.emptyDataset !== true);\nconst { submittedDomains } = $('Normalize Vendor Domains').first().json;\nconst returned = new Set(results.map((row) => row.domain));\nconst missing = submittedDomains.filter((domain) => !returned.has(domain));\nconst coverage = results.filter(({ status }) => status === \"ok\").length + '/' + submittedDomains.length + ' vendors scored';\nconst alreadyRecordedCount = results.filter((row) => row.alreadyRecorded).length;\nconst rows = results.sort((a, b) => Number(b.needsAlert) - Number(a.needsAlert) || a.domain.localeCompare(b.domain))\n  .map((d) => [d.domain, d.status, d.riskTier, d.trustScore, d.scoreDelta, d.certifications.join(\", \"), d.alertReasons.join(\", \"), d.issues.join(\", \")]);\nreturn [{ json: {\n  subject: 'Vendor compliance digest: ' + coverage,\n  htmlBody: '<h2>Vendor compliance digest</h2><p>' + esc(coverage) + '</p>'\n    + (alreadyRecordedCount ? '<p>Already recorded: ' + alreadyRecordedCount + '</p>' : '')\n    + table([\"Domain\",\"Status\",\"Tier\",\"Score\",\"Change\",\"Certifications\",\"Alerts\",\"Issues\"], rows)\n    + (missing.length ? '<h2>Domains with no result</h2><ul>'\n      + missing.map((domain) => '<li>' + esc(domain) + '</li>').join('') + '</ul>' : ''),\n} }];"
+      },
+      "id": "sf-trust-digest",
+      "name": "Build Vendor Compliance Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        930
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Config').first().json.digestRecipientEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.htmlBody }}",
+        "options": {}
+      },
+      "id": "sf-trust-gmail",
+      "name": "Send Vendor Compliance Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2260,
+        930
+      ]
+    }
+  ],
+  "connections": {
+    "Mondays at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Trust History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Trust History": {
+      "main": [
+        [
+          {
+            "node": "Read Trust Retry Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Trust Retry Queue": {
+      "main": [
+        [
+          {
+            "node": "Normalize Vendor Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Vendor Domains": {
+      "main": [
+        [
+          {
+            "node": "Any Vendor Domains?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Vendor Domains?": {
+      "main": [
+        [
+          {
+            "node": "Audit Vendors via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Vendor Domains Configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit Vendors via Apify": {
+      "main": [
+        [
+          {
+            "node": "Compare Trust Snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Trust Snapshots": {
+      "main": [
+        [
+          {
+            "node": "Audit OK?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Needs Trust Alert?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Vendor Compliance Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit OK?": {
+      "main": [
+        [
+          {
+            "node": "Append Trust History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Dataset Result?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Dataset Result?": {
+      "main": [
+        [
+          {
+            "node": "Append Trust Retry Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Trust Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send Trust Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Vendor Compliance Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Vendor Compliance Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

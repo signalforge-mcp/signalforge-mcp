@@ -29,6 +29,12 @@
       "headers": {
         "Authorization": "Bearer ${APIFY_API_TOKEN}"
       }
+    },
+    "signalforge-trust-center": {
+      "url": "https://signalforge-mcp--b2b-trust-center-mcp.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer ${APIFY_API_TOKEN}"
+      }
     }
   }
 }

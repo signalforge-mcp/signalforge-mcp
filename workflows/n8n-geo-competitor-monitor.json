@@ -1,0 +1,1094 @@
+{
+  "name": "Weekly GEO Competitor Monitor with Score Changes",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly competitor monitor\nBind Apify HTTP Header Auth (Authorization: Bearer <APIFY_TOKEN>), Google Sheets, Slack and Gmail credentials. Replace Config domains, spreadsheet ID, Slack channel ID and digest recipient. Run manually before enabling the Monday schedule. The schedule uses the workflow timezone.\n\nIf the JavaScript runner does not expose URL, allow the built-in url module with NODE_FUNCTION_ALLOW_BUILTIN on the runner.",
+        "height": 380,
+        "width": 550,
+        "color": 4
+      },
+      "id": "sf-geo-setup",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Google Sheets history\nCreate these tabs and headers. Keep checkedAt values in ISO 8601 format and retain the bot columns to detect newly disallowed policies. The newest valid snapshot before each audit is used for comparison.\n\n**GeoHistory** columns: domain, status, checkedAt, finalUrl, geoScore, grade, previousGeoScore, scoreDelta, crawlerAccess, llmsTxtScore, structuredData, ssrReadability, robotsTxtFound, metaDirective, oaiSearchBot, perplexityBot, gptBot, botPolicies, llmsTxtExists, previousLlmsTxtExists, llmsTxtValidMarkdown, llmsTxtSoft404, llmsTxtHasFullTxt, llmsTxtLinkCount, jsonLdTypes, jsShellSuspected, hasSitemapXml, hasMcpJson, hasAiPluginJson, issues, alertReasons.",
+        "height": 380,
+        "width": 880,
+        "color": 5
+      },
+      "id": "sf-geo-history-note",
+      "name": "Historical snapshots",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        650,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## When alerts fire\nScore drop at or above the threshold, current score below the floor, a newly disallowed monitored bot, an llms.txt soft 404 or suspected JS shell. Bot changes require a prior known policy. The first audit can still alert on the score floor or page issues.\n\n**GeoRetryQueue** columns: domain, status, httpStatus, checkedAt, finalUrl, actorEventBillable, issues.\n\nOnly error_retryable is exempt from the Actor event charge. Inspect HTTP 4xx responses for access challenges.",
+        "height": 380,
+        "width": 800,
+        "color": 6
+      },
+      "id": "sf-geo-alert-note",
+      "name": "Alerts & retry",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## One email per run\nThe leaderboard includes successful scores, deltas and llms.txt changes. Failed audits and submitted domains with no result are listed below the leaderboard.",
+        "height": 380,
+        "width": 790,
+        "color": 3
+      },
+      "id": "sf-geo-digest-note",
+      "name": "Leaderboard email",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2430,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "sf-geo-schedule",
+      "name": "Mondays at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-geo-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sf-geo-cfg-domains",
+              "name": "domains",
+              "value": "={{ [\"example.com\",\"example.org\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "sf-geo-cfg-scoreDropThreshold",
+              "name": "scoreDropThreshold",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "sf-geo-cfg-minAlertScore",
+              "name": "minAlertScore",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "sf-geo-cfg-googleSheetId",
+              "name": "googleSheetId",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-geo-cfg-slackChannel",
+              "name": "slackChannel",
+              "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-geo-cfg-digestRecipientEmail",
+              "name": "digestRecipientEmail",
+              "value": "alerts@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sf-geo-config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "GeoHistory"
+        },
+        "options": {}
+      },
+      "id": "sf-geo-read",
+      "name": "Read GEO History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        420
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeDomain(raw) {\n  if (typeof raw !== 'string' || !raw.trim()) return '';\n  const value = raw.trim();\n  const hasScheme = /^[a-z][a-z\\d+.-]*:/i.test(value) && !/^[^:/?#]+:\\d+(?:[/?#]|$)/.test(value);\n  try {\n    const url = new URL(hasScheme ? value : value.startsWith('//') ? 'https:' + value : 'https://' + value);\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    // Preserve the existing input form for ASCII seeds.\n    const input = /^[\\x00-\\x7f]+$/.test(value) ? value\n      : !hasScheme && !/[/?#]/.test(value) ? url.host : url.href;\n    return { key: url.host, input };\n  } catch {\n    return '';\n  }\n}\nconst cfg = $('Config').first().json;\nif (!Number.isInteger(cfg.scoreDropThreshold) || cfg.scoreDropThreshold < 1 || cfg.scoreDropThreshold > 100\n  || !Number.isInteger(cfg.minAlertScore) || cfg.minAlertScore < 0 || cfg.minAlertScore > 100) {\n  throw new Error('Set scoreDropThreshold from 1 to 100 and minAlertScore from 0 to 100');\n}\nconst domains = new Map();\nfor (const value of cfg.domains) {\n  const domain = normalizeDomain(value);\n  if (domain && !domains.has(domain.key)) domains.set(domain.key, domain.input);\n}\nif (domains.size > 100) throw new Error('Use up to 100 domains per synchronous audit');\nreturn [{ json: { domains: [...domains.values()], submittedDomains: [...domains.keys()] } }];"
+      },
+      "id": "sf-geo-prepare",
+      "name": "Normalize Competitor Domains",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-geo-condition-any",
+              "leftValue": "={{ $json.domains.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-geo-any",
+      "name": "Any Competitor Domains?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1080,
+        420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-geo-none",
+      "name": "No Domains Configured",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/signalforge_mcp~ai-search-geo-auditor-mcp/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ domains: $json.domains, checkFullLlmsTxt: true, checkAgentDiscovery: true, concurrency: 5 }) }}",
+        "options": {
+          "timeout": 305000
+        }
+      },
+      "id": "sf-geo-fetch",
+      "name": "Audit Competitors via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        320
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.all();\nconst records = input.every(({ json }) => json !== null && typeof json === 'object' && Object.keys(json).length === 0)\n  ? []\n  : input.flatMap(({ json }) => Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [json]);\nif (!records.length) return [{ json: { status: 'empty_dataset', emptyDataset: true } }];\nif (records.some((record) => typeof record?.status !== 'string')) {\n  throw new Error('Expected Apify dataset rows with status');\n}\nfunction normalizeDomain(raw) {\n  const value = String(raw ?? '').trim();\n  const authority = /^(?:(https?):\\/\\/|\\/\\/)?([^/?#]+)(?:[/?#]|$)/i.exec(value);\n  if (!authority) return '';\n  const parts = /^([a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.?|\\[[0-9a-f:]+\\])(?::(\\d{1,5}))?$/i.exec(authority[2]);\n  if (!parts) return '';\n  const hostname = parts[1].toLowerCase().replace(/\\.$/, '');\n  const port = Number(parts[2] ?? 0);\n  if (port > 65535 || (parts[2] && !port)) return '';\n  const defaultPort = authority[1]?.toLowerCase() === 'http' ? 80 : 443;\n  return port && port !== defaultPort ? hostname + ':' + port : hostname;\n}\nconst cfg = $('Config').first().json;\nconst watch = { 'OAI-SearchBot': 'oaiSearchBot', PerplexityBot: 'perplexityBot', GPTBot: 'gptBot' };\nconst history = new Map();\nfor (const { json: row } of $('Read GEO History').all()) {\n  const domain = normalizeDomain(row.domain);\n  const geoScore = Number(row.geoScore);\n  const timestamp = Date.parse(row.checkedAt);\n  if (!domain || (row.status && row.status !== 'ok') || row.geoScore == null\n    || String(row.geoScore).trim() === '' || !Number.isInteger(geoScore) || geoScore < 0 || geoScore > 100\n    || !Number.isFinite(timestamp)) continue;\n  if (!history.has(domain)) history.set(domain, []);\n  history.get(domain).push({ ...row, geoScore, timestamp });\n}\nfor (const rows of history.values()) rows.sort((a, b) => b.timestamp - a.timestamp);\nreturn records.map((d) => {\n  const { geoScore, grade, subScores, aiCrawlers, llmsTxt, schema, agentDiscovery } = d;\n  const timestamp = Date.parse(d.checkedAt);\n  const prior = history.get(normalizeDomain(d.domain))?.find((row) => row.timestamp < timestamp);\n  const previousGeoScore = prior?.geoScore ?? null;\n  const scoreDelta = previousGeoScore === null || geoScore === null ? null : geoScore - previousGeoScore;\n  const priorLlms = String(prior?.llmsTxtExists ?? '').trim().toLowerCase();\n  const previousLlmsTxtExists = priorLlms === 'true' ? true : priorLlms === 'false' ? false : null;\n  const bots = aiCrawlers.bots;\n  const newlyDisallowed = Object.entries(watch).filter(([bot, column]) =>\n    bots[bot] === 'disallow' && ['allow', 'unspecified'].includes(prior?.[column])).map(([bot]) => bot);\n  const reasons = [];\n  if (d.status === 'ok') {\n    if (scoreDelta !== null && scoreDelta <= -cfg.scoreDropThreshold) reasons.push('Score dropped ' + (-scoreDelta) + ' points');\n    if (geoScore < cfg.minAlertScore) reasons.push('Score below ' + cfg.minAlertScore);\n    if (newlyDisallowed.length) reasons.push('Newly disallowed: ' + newlyDisallowed.join(', '));\n    if (llmsTxt.soft404) reasons.push('llms.txt soft 404');\n    if (schema.jsShellSuspected) reasons.push('Suspected JS shell');\n  }\n  return { json: {\n    domain: d.domain, status: d.status, checkedAt: d.checkedAt, finalUrl: d.finalUrl,\n    httpStatus: d.httpStatus, actorEventBillable: d.status !== 'error_retryable',\n    geoScore, grade, previousGeoScore, scoreDelta,\n    crawlerAccess: subScores.crawlerAccess, llmsTxtScore: subScores.llmsTxt,\n    structuredData: subScores.structuredData, ssrReadability: subScores.ssrReadability,\n    robotsTxtFound: aiCrawlers.robotsTxtFound, metaDirective: aiCrawlers.metaDirective,\n    oaiSearchBot: bots['OAI-SearchBot'], perplexityBot: bots.PerplexityBot, gptBot: bots.GPTBot,\n    botPolicies: JSON.stringify(bots), llmsTxtExists: llmsTxt.exists, previousLlmsTxtExists,\n    llmsTxtValidMarkdown: llmsTxt.validMarkdown, llmsTxtSoft404: llmsTxt.soft404,\n    llmsTxtHasFullTxt: llmsTxt.hasFullTxt, llmsTxtLinkCount: llmsTxt.linkCount,\n    jsonLdTypes: schema.jsonLdTypes.join(', '), jsShellSuspected: schema.jsShellSuspected,\n    hasSitemapXml: agentDiscovery.sitemapXml, hasMcpJson: agentDiscovery.mcpJson, hasAiPluginJson: agentDiscovery.aiPluginJson,\n    issues: d.issues.join('; '), newlyDisallowed, needsAlert: reasons.length > 0, alertReasons: reasons.join('; '),\n  } };\n});"
+      },
+      "id": "sf-geo-compare",
+      "name": "Compare GEO Snapshots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-geo-condition-ok",
+              "leftValue": "={{ $json.status === \"ok\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-geo-ok",
+      "name": "Audit OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "GeoHistory"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "finalUrl": "={{ $json.finalUrl ?? \"\" }}",
+            "geoScore": "={{ $json.geoScore ?? \"\" }}",
+            "grade": "={{ $json.grade ?? \"\" }}",
+            "previousGeoScore": "={{ $json.previousGeoScore ?? \"\" }}",
+            "scoreDelta": "={{ $json.scoreDelta ?? \"\" }}",
+            "crawlerAccess": "={{ $json.crawlerAccess ?? \"\" }}",
+            "llmsTxtScore": "={{ $json.llmsTxtScore ?? \"\" }}",
+            "structuredData": "={{ $json.structuredData ?? \"\" }}",
+            "ssrReadability": "={{ $json.ssrReadability ?? \"\" }}",
+            "robotsTxtFound": "={{ $json.robotsTxtFound ?? \"\" }}",
+            "metaDirective": "={{ $json.metaDirective ?? \"\" }}",
+            "oaiSearchBot": "={{ $json.oaiSearchBot ?? \"\" }}",
+            "perplexityBot": "={{ $json.perplexityBot ?? \"\" }}",
+            "gptBot": "={{ $json.gptBot ?? \"\" }}",
+            "botPolicies": "={{ $json.botPolicies ?? \"\" }}",
+            "llmsTxtExists": "={{ $json.llmsTxtExists ?? \"\" }}",
+            "previousLlmsTxtExists": "={{ $json.previousLlmsTxtExists ?? \"\" }}",
+            "llmsTxtValidMarkdown": "={{ $json.llmsTxtValidMarkdown ?? \"\" }}",
+            "llmsTxtSoft404": "={{ $json.llmsTxtSoft404 ?? \"\" }}",
+            "llmsTxtHasFullTxt": "={{ $json.llmsTxtHasFullTxt ?? \"\" }}",
+            "llmsTxtLinkCount": "={{ $json.llmsTxtLinkCount ?? \"\" }}",
+            "jsonLdTypes": "={{ $json.jsonLdTypes ?? \"\" }}",
+            "jsShellSuspected": "={{ $json.jsShellSuspected ?? \"\" }}",
+            "hasSitemapXml": "={{ $json.hasSitemapXml ?? \"\" }}",
+            "hasMcpJson": "={{ $json.hasMcpJson ?? \"\" }}",
+            "hasAiPluginJson": "={{ $json.hasAiPluginJson ?? \"\" }}",
+            "issues": "={{ $json.issues ?? \"\" }}",
+            "alertReasons": "={{ $json.alertReasons ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalUrl",
+              "displayName": "finalUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geoScore",
+              "displayName": "geoScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "grade",
+              "displayName": "grade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousGeoScore",
+              "displayName": "previousGeoScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scoreDelta",
+              "displayName": "scoreDelta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "crawlerAccess",
+              "displayName": "crawlerAccess",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "llmsTxtScore",
+              "displayName": "llmsTxtScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "structuredData",
+              "displayName": "structuredData",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ssrReadability",
+              "displayName": "ssrReadability",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "robotsTxtFound",
+              "displayName": "robotsTxtFound",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "metaDirective",
+              "displayName": "metaDirective",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "oaiSearchBot",
+              "displayName": "oaiSearchBot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "perplexityBot",
+              "displayName": "perplexityBot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gptBot",
+              "displayName": "gptBot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "botPolicies",
+              "displayName": "botPolicies",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "llmsTxtExists",
+              "displayName": "llmsTxtExists",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "previousLlmsTxtExists",
+              "displayName": "previousLlmsTxtExists",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "llmsTxtValidMarkdown",
+              "displayName": "llmsTxtValidMarkdown",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "llmsTxtSoft404",
+              "displayName": "llmsTxtSoft404",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "llmsTxtHasFullTxt",
+              "displayName": "llmsTxtHasFullTxt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "llmsTxtLinkCount",
+              "displayName": "llmsTxtLinkCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "jsonLdTypes",
+              "displayName": "jsonLdTypes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "jsShellSuspected",
+              "displayName": "jsShellSuspected",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hasSitemapXml",
+              "displayName": "hasSitemapXml",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hasMcpJson",
+              "displayName": "hasMcpJson",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hasAiPluginJson",
+              "displayName": "hasAiPluginJson",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issues",
+              "displayName": "issues",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alertReasons",
+              "displayName": "alertReasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-geo-append",
+      "name": "Append GEO History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Compare GEO Snapshots').all().filter(({ json }) => json.status === 'ok');"
+      },
+      "id": "sf-geo-logged",
+      "name": "Select Logged Snapshots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-geo-condition-has-result",
+              "leftValue": "={{ $json.emptyDataset !== true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-geo-has-result",
+      "name": "Has Audit Result?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2040,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "GeoRetryQueue"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "httpStatus": "={{ $json.httpStatus ?? \"\" }}",
+            "checkedAt": "={{ $json.checkedAt ?? \"\" }}",
+            "finalUrl": "={{ $json.finalUrl ?? \"\" }}",
+            "actorEventBillable": "={{ $json.actorEventBillable ?? \"\" }}",
+            "issues": "={{ $json.issues ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "httpStatus",
+              "displayName": "httpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalUrl",
+              "displayName": "finalUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actorEventBillable",
+              "displayName": "actorEventBillable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issues",
+              "displayName": "issues",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-geo-review",
+      "name": "Append GEO Retry Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2280,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-geo-condition-alert",
+              "leftValue": "={{ $json.needsAlert === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-geo-alert",
+      "name": "Needs GEO Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannel }}"
+        },
+        "text": "={{ \"GEO: \" + $json.domain + \" (\" + $json.geoScore + \"/100)\\n\" + $json.alertReasons }}",
+        "otherOptions": {}
+      },
+      "id": "sf-geo-slack",
+      "name": "Send GEO Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2760,
+        170
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "sf-geo-quiet",
+      "name": "No GEO Alert",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2760,
+        390
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nfunction table(headings, rows) {\n  const cells = (values, tag) => values.map((value) => '<' + tag\n    + ' style=\"padding:8px;border-bottom:1px solid #ddd;text-align:left\">' + esc(value) + '</' + tag + '>').join('');\n  return '<table style=\"border-collapse:collapse;width:100%\"><thead><tr>' + cells(headings, 'th')\n    + '</tr></thead><tbody>' + rows.map((row) => '<tr>' + cells(row, 'td') + '</tr>').join('')\n    + '</tbody></table>';\n}\nconst audits = $input.all().map(({ json }) => json).filter((audit) => audit.emptyDataset !== true);\nconst { submittedDomains } = $('Normalize Competitor Domains').first().json;\nconst returnedDomains = new Set(audits.map((d) => d.domain));\nconst missingDomains = submittedDomains.filter((domain) => !returnedDomains.has(domain));\nconst successful = audits.filter((d) => d.status === 'ok')\n  .sort((a, b) => b.geoScore - a.geoScore || a.domain.localeCompare(b.domain));\nconst rows = successful.map((d, index) => [\n  index + 1, d.domain, d.geoScore, d.grade, d.scoreDelta === null ? 'First audit'\n    : (d.scoreDelta > 0 ? '+' : '') + d.scoreDelta,\n  (d.previousLlmsTxtExists === null || d.previousLlmsTxtExists === d.llmsTxtExists ? ''\n    : (d.previousLlmsTxtExists ? 'Yes' : 'No') + ' → ') + (d.llmsTxtExists ? 'Yes' : 'No'),\n  d.alertReasons,\n]);\nconst failures = audits.filter((d) => d.status !== 'ok').map((d) => [d.domain, d.status, d.httpStatus]);\nconst coverage = successful.length + '/' + submittedDomains.length + ' sites scored';\nreturn [{ json: {\n  subject: 'GEO leaderboard: ' + coverage,\n  htmlBody: '<h2>Competitor GEO leaderboard</h2><p>' + coverage + '</p>'\n    + table(['Rank', 'Domain', 'Score', 'Grade', 'Δ', 'llms.txt', 'Alerts'], rows)\n    + (failures.length ? '<h2>Audits to review</h2>' + table(['Domain', 'Status', 'HTTP'], failures) : '')\n    + (missingDomains.length ? '<h2>Domains with no audit result</h2><ul>'\n      + missingDomains.map((domain) => '<li>' + esc(domain) + '</li>').join('') + '</ul>' : ''),\n} }];"
+      },
+      "id": "sf-geo-digest",
+      "name": "Build Competitor Leaderboard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Config').first().json.digestRecipientEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.htmlBody }}",
+        "options": {}
+      },
+      "id": "sf-geo-gmail",
+      "name": "Send GEO Leaderboard",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2520,
+        640
+      ]
+    }
+  ],
+  "connections": {
+    "Mondays at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read GEO History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GEO History": {
+      "main": [
+        [
+          {
+            "node": "Normalize Competitor Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Competitor Domains": {
+      "main": [
+        [
+          {
+            "node": "Any Competitor Domains?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Competitor Domains?": {
+      "main": [
+        [
+          {
+            "node": "Audit Competitors via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Domains Configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit Competitors via Apify": {
+      "main": [
+        [
+          {
+            "node": "Compare GEO Snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare GEO Snapshots": {
+      "main": [
+        [
+          {
+            "node": "Audit OK?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Competitor Leaderboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit OK?": {
+      "main": [
+        [
+          {
+            "node": "Append GEO History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Audit Result?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Audit Result?": {
+      "main": [
+        [
+          {
+            "node": "Append GEO Retry Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append GEO History": {
+      "main": [
+        [
+          {
+            "node": "Select Logged Snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Logged Snapshots": {
+      "main": [
+        [
+          {
+            "node": "Needs GEO Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs GEO Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send GEO Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No GEO Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Competitor Leaderboard": {
+      "main": [
+        [
+          {
+            "node": "Send GEO Leaderboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

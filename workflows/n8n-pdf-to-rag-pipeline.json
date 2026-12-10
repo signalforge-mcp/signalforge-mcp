@@ -1,0 +1,1005 @@
+{
+  "name": "PDF to RAG with Page Citations and Index Ledger",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## PDF to RAG\nBind separate HTTP Header Auth credentials for Apify, OpenAI and the vector index. Use Authorization: Bearer <APIFY_TOKEN> for Apify, the Authorization header for OpenAI (prefix the key with `Bearer` and a space), and the provider header for vector upsert (Api-Key for Pinecone).\n\nBind Sheets and Slack. Replace Config values with public PDF/article URLs you can index, a spreadsheet ID, a Slack channel ID and an HTTPS upsert URL. Use an index with dimensions compatible with embeddingModel. Run manually before enabling the daily trigger.\n\nIf the JavaScript runner does not expose URL, allow the built-in url module with NODE_FUNCTION_ALLOW_BUILTIN on the runner.",
+        "height": 380,
+        "width": 550,
+        "color": 4
+      },
+      "id": "sf-pdf-setup",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Intake & ledger\nUse up to 40 net-new URLs per synchronous Actor call. The ledger keys on input URL. Keep query parameters that identify distinct documents. Let each execution finish before starting another.\n\n**RagIndexLedger** columns: inputUrl, sourceUrl, documentId, title, author, resolvedFromHtml, pageCount, extractedPages, wordCount, charCount, outputTruncated, chunkCount, embeddingModel, indexedAt.",
+        "height": 380,
+        "width": 960,
+        "color": 5
+      },
+      "id": "sf-pdf-source-note",
+      "name": "Read & deduplicate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        650,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Extraction & review\nEach stored chunk carries the source URL, PDF title and page range. The ledger records whether the Actor truncated its output. Failed extractions have no Actor event fee. An OK result with zero chunks goes to review and may be billed.\n\n**OcrReviewQueue** columns: inputUrl, finalUrl, status, reviewReason, resolvedFromHtml, title, pageCount, isScannedSuspected, outputTruncated, extractedAt, actorEventBillable.",
+        "height": 380,
+        "width": 870,
+        "color": 6
+      },
+      "id": "sf-pdf-extract-note",
+      "name": "Extraction & OCR review",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1660,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Indexing contract\nOpenAI and the vector endpoint receive batches of at most 32 chunks. The vector endpoint accepts a Pinecone-compatible vectors array with id, values and metadata per record and confirms the batch with {\"upsertedCount\":number}. Upsert IDs combine a SHA-256 hash of the input URL and the Actor chunk index so retrying a partial write replaces those vectors.\n\nThe workflow writes the ledger and sends Slack after every batch is acknowledged. For a changed PDF or embedding configuration, clear that document’s old vectors and ledger entry before re-indexing.",
+        "height": 380,
+        "width": 1770,
+        "color": 3
+      },
+      "id": "sf-pdf-index-note",
+      "name": "Embeddings & indexing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "sf-pdf-schedule",
+      "name": "Daily at 6 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-pdf-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sf-pdf-cfg-pdfUrls",
+              "name": "pdfUrls",
+              "value": "={{ [\"https://example.com/report.pdf\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "sf-pdf-cfg-chunkSize",
+              "name": "chunkSize",
+              "value": 1200,
+              "type": "number"
+            },
+            {
+              "id": "sf-pdf-cfg-chunkOverlap",
+              "name": "chunkOverlap",
+              "value": 150,
+              "type": "number"
+            },
+            {
+              "id": "sf-pdf-cfg-maxOutputChars",
+              "name": "maxOutputChars",
+              "value": 60000,
+              "type": "number"
+            },
+            {
+              "id": "sf-pdf-cfg-googleSheetId",
+              "name": "googleSheetId",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-pdf-cfg-embeddingModel",
+              "name": "embeddingModel",
+              "value": "text-embedding-3-small",
+              "type": "string"
+            },
+            {
+              "id": "sf-pdf-cfg-vectorUpsertUrl",
+              "name": "vectorUpsertUrl",
+              "value": "https://vector.example.com/vectors/upsert",
+              "type": "string"
+            },
+            {
+              "id": "sf-pdf-cfg-slackChannel",
+              "name": "slackChannel",
+              "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sf-pdf-config",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "RagIndexLedger"
+        },
+        "options": {}
+      },
+      "id": "sf-pdf-read",
+      "name": "Read RAG Index Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        420
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeUrl(raw) {\n  if (typeof raw !== 'string' || !/^https?:\\/\\//i.test(raw.trim())) return '';\n  try {\n    const url = new URL(raw.trim());\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    return url.href;\n  } catch {\n    return '';\n  }\n}\nconst cfg = $('Config').first().json;\nif (!Number.isInteger(cfg.chunkSize) || cfg.chunkSize < 200 || cfg.chunkSize > 8000\n  || !Number.isInteger(cfg.chunkOverlap) || cfg.chunkOverlap < 0 || cfg.chunkOverlap > 2000\n  || cfg.chunkOverlap >= cfg.chunkSize || !Number.isInteger(cfg.maxOutputChars)\n  || cfg.maxOutputChars < 1000 || cfg.maxOutputChars > 1000000) throw new Error('Invalid PDF chunking options in Config');\nif (typeof cfg.embeddingModel !== 'string' || !cfg.embeddingModel.trim() || !/^https:\\/\\//i.test(cfg.vectorUpsertUrl)) {\n  throw new Error('Configure an embedding model and an HTTPS vector endpoint');\n}\nconst seen = new Set($input.all().map(({ json }) => normalizeUrl(json.inputUrl)).filter(Boolean));\nconst urls = [];\nfor (const value of cfg.pdfUrls) {\n  const url = normalizeUrl(value);\n  if (!url || seen.has(url)) continue;\n  seen.add(url);\n  urls.push(url);\n}\nif (urls.length > 40) throw new Error('Use up to 40 net-new URLs per synchronous extraction');\nreturn [{ json: { urls } }];"
+      },
+      "id": "sf-pdf-prepare",
+      "name": "Select Net-New PDF URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-pdf-condition-any",
+              "leftValue": "={{ $json.urls.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-pdf-any",
+      "name": "Any New PDF URLs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1080,
+        420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-pdf-none",
+      "name": "No PDFs to Index",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/signalforge_mcp~pdf-to-markdown-mcp/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ urls: $json.urls, followHtmlToPdf: true, includePageHeaders: true, includePages: false, chunkSize: $('Config').first().json.chunkSize, chunkOverlap: $('Config').first().json.chunkOverlap, maxOutputChars: $('Config').first().json.maxOutputChars, concurrency: 4 }) }}",
+        "options": {
+          "timeout": 305000
+        }
+      },
+      "id": "sf-pdf-extract",
+      "name": "Extract PDFs via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $input.all().flatMap(({ json }) => Array.isArray(json) ? json\n  : Array.isArray(json.data) ? json.data : [json]);\nif (!records.length || records.some((record) => typeof record.status !== 'string')) {\n  throw new Error('Expected Apify dataset rows with status');\n}\nreturn records.map((d) => {\n  const { metadata, stats } = d;\n  const chunks = (d.chunks ?? []).filter((chunk) => chunk.text.trim());\n  const sourceUrl = d.finalUrl || d.inputUrl;\n  return { json: {\n    inputUrl: d.inputUrl, finalUrl: d.finalUrl, sourceUrl, resolvedFromHtml: d.resolvedFromHtml,\n    status: d.status, title: metadata.title || sourceUrl, author: metadata.author,\n    pageCount: metadata.pageCount, extractedPages: metadata.extractedPages, wordCount: stats.wordCount,\n    charCount: stats.charCount, isScannedSuspected: stats.isScannedSuspected, outputTruncated: stats.outputTruncated,\n    chunks, chunkCount: chunks.length, extractedAt: d.extractedAt,\n    reviewReason: d.status === 'ok' && chunks.length === 0 ? 'no_chunks' : d.status,\n    actorEventBillable: d.status === 'ok',\n  } };\n});"
+      },
+      "id": "sf-pdf-parse",
+      "name": "Parse PDF Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-pdf-condition-ok",
+              "leftValue": "={{ $json.status === \"ok\" && $json.chunkCount > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-pdf-ok",
+      "name": "Extraction OK With Chunks?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "OcrReviewQueue"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "inputUrl": "={{ $json.inputUrl ?? \"\" }}",
+            "finalUrl": "={{ $json.finalUrl ?? \"\" }}",
+            "status": "={{ $json.status ?? \"\" }}",
+            "reviewReason": "={{ $json.reviewReason ?? \"\" }}",
+            "resolvedFromHtml": "={{ $json.resolvedFromHtml ?? \"\" }}",
+            "title": "={{ $json.title ?? \"\" }}",
+            "pageCount": "={{ $json.pageCount ?? \"\" }}",
+            "isScannedSuspected": "={{ $json.isScannedSuspected ?? \"\" }}",
+            "outputTruncated": "={{ $json.outputTruncated ?? \"\" }}",
+            "extractedAt": "={{ $json.extractedAt ?? \"\" }}",
+            "actorEventBillable": "={{ $json.actorEventBillable ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "inputUrl",
+              "displayName": "inputUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalUrl",
+              "displayName": "finalUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewReason",
+              "displayName": "reviewReason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolvedFromHtml",
+              "displayName": "resolvedFromHtml",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pageCount",
+              "displayName": "pageCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "isScannedSuspected",
+              "displayName": "isScannedSuspected",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "outputTruncated",
+              "displayName": "outputTruncated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "extractedAt",
+              "displayName": "extractedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actorEventBillable",
+              "displayName": "actorEventBillable",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-pdf-review",
+      "name": "Append OCR Review Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2040,
+        580
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "value": "={{ $json.inputUrl }}",
+        "dataPropertyName": "documentId",
+        "encoding": "hex"
+      },
+      "id": "sf-pdf-hash",
+      "name": "Hash Document URL",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        2040,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().flatMap(({ json: doc }, item) => {\n  if (!/^[0-9a-f]{64}$/i.test(doc.documentId)) throw new Error('Missing SHA-256 document ID');\n  return doc.chunks.map((chunk) => ({ json: {\n    chunkId: doc.documentId + '-' + chunk.chunkIndex,\n    documentId: doc.documentId, sourceUrl: doc.sourceUrl, title: doc.title,\n    pageStart: chunk.pageStart, pageEnd: chunk.pageEnd, text: chunk.text, charCount: chunk.charCount,\n  }, pairedItem: { item } }));\n});"
+      },
+      "id": "sf-pdf-explode",
+      "name": "Explode Page-Cited Chunks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst groups = new Map();\nfor (const [index, { json }] of $input.all().entries()) {\n  if (!groups.has(json.documentId)) groups.set(json.documentId, []);\n  groups.get(json.documentId).push({ json, index });\n}\nconst batches = [];\nfor (const chunks of groups.values()) {\n  for (let start = 0; start < chunks.length; start += 32) {\n    const batch = chunks.slice(start, start + 32);\n    batches.push({ json: { model: cfg.embeddingModel, chunks: batch.map(({ json }) => json) },\n      pairedItem: batch.map(({ index }) => ({ item: index })) });\n  }\n}\nreturn batches;"
+      },
+      "id": "sf-pdf-batch",
+      "name": "Build Embedding Batches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2520,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, input: $json.chunks.map((chunk) => chunk.text), encoding_format: \"float\" }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "sf-pdf-embed",
+      "name": "Embed Chunks with OpenAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2760,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(({ json: response }, item) => {\n  const { chunks } = $('Build Embedding Batches').itemMatching(item).json;\n  if (!Array.isArray(response.data) || response.data.length !== chunks.length) {\n    throw new Error('Embedding count does not match chunk count');\n  }\n  const embeddings = new Map(response.data.map(({ index, embedding }) => [index, embedding]));\n  const vectors = chunks.map((chunk, index) => {\n    const values = embeddings.get(index);\n    if (!Array.isArray(values) || values.length === 0 || !values.every(Number.isFinite)) {\n      throw new Error('Missing or invalid embedding for chunk ' + chunk.chunkId);\n    }\n    const { documentId, sourceUrl, title, pageStart, pageEnd, text, charCount } = chunk;\n    return { id: chunk.chunkId, values, metadata: { documentId, sourceUrl, title, pageStart, pageEnd, text, charCount } };\n  });\n  return { json: { vectors }, pairedItem: { item } };\n});"
+      },
+      "id": "sf-pdf-vectors",
+      "name": "Build Vector Upsert Records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.vectorUpsertUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ vectors: $json.vectors }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "sf-pdf-upsert",
+      "name": "Upsert Vector Batch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3240,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst counts = new Map();\nconst requests = $('Build Vector Upsert Records').all();\nconst acknowledgments = $input.all();\nif (acknowledgments.length !== requests.length) throw new Error('Missing vector upsert acknowledgment');\nfor (const [index, { json }] of acknowledgments.entries()) {\n  const { vectors } = $('Build Vector Upsert Records').itemMatching(index).json;\n  if (json.upsertedCount !== vectors.length) throw new Error('Vector endpoint did not confirm every chunk in a batch');\n  for (const { metadata: { documentId } } of vectors) counts.set(documentId, (counts.get(documentId) ?? 0) + 1);\n}\nconst indexedAt = new Date().toISOString();\nreturn $('Hash Document URL').all().map(({ json: doc }) => {\n  if (counts.get(doc.documentId) !== doc.chunkCount) throw new Error('Incomplete index for ' + doc.documentId);\n  const { inputUrl, sourceUrl, documentId, title, author, resolvedFromHtml, pageCount, extractedPages,\n    wordCount, charCount, outputTruncated, chunkCount } = doc;\n  return { json: { inputUrl, sourceUrl, documentId, title, author, resolvedFromHtml, pageCount, extractedPages,\n    wordCount, charCount, outputTruncated, chunkCount, embeddingModel: cfg.embeddingModel, indexedAt } };\n});"
+      },
+      "id": "sf-pdf-confirm",
+      "name": "Confirm Upserts and Build Ledger Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3480,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "RagIndexLedger"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "inputUrl": "={{ $json.inputUrl ?? \"\" }}",
+            "sourceUrl": "={{ $json.sourceUrl ?? \"\" }}",
+            "documentId": "={{ $json.documentId ?? \"\" }}",
+            "title": "={{ $json.title ?? \"\" }}",
+            "author": "={{ $json.author ?? \"\" }}",
+            "resolvedFromHtml": "={{ $json.resolvedFromHtml ?? \"\" }}",
+            "pageCount": "={{ $json.pageCount ?? \"\" }}",
+            "extractedPages": "={{ $json.extractedPages ?? \"\" }}",
+            "wordCount": "={{ $json.wordCount ?? \"\" }}",
+            "charCount": "={{ $json.charCount ?? \"\" }}",
+            "outputTruncated": "={{ $json.outputTruncated ?? \"\" }}",
+            "chunkCount": "={{ $json.chunkCount ?? \"\" }}",
+            "embeddingModel": "={{ $json.embeddingModel ?? \"\" }}",
+            "indexedAt": "={{ $json.indexedAt ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "inputUrl",
+              "displayName": "inputUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sourceUrl",
+              "displayName": "sourceUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "documentId",
+              "displayName": "documentId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "author",
+              "displayName": "author",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolvedFromHtml",
+              "displayName": "resolvedFromHtml",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pageCount",
+              "displayName": "pageCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "extractedPages",
+              "displayName": "extractedPages",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "wordCount",
+              "displayName": "wordCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "charCount",
+              "displayName": "charCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "outputTruncated",
+              "displayName": "outputTruncated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chunkCount",
+              "displayName": "chunkCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "embeddingModel",
+              "displayName": "embeddingModel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "indexedAt",
+              "displayName": "indexedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "sf-pdf-ledger",
+      "name": "Append RAG Index Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3720,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const indexed = $('Confirm Upserts and Build Ledger Rows').all().map(({ json }) => json);\nreturn [{ json: {\n  documents: indexed.length,\n  chunks: indexed.reduce((count, doc) => count + doc.chunkCount, 0),\n  truncated: indexed.filter((doc) => doc.outputTruncated).length,\n} }];"
+      },
+      "id": "sf-pdf-summary",
+      "name": "Summarize PDF Ingestion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannel }}"
+        },
+        "text": "={{ \"RAG ingestion: \" + $json.documents + \" PDFs indexed, \" + $json.chunks + \" page-cited chunks, \" + $json.truncated + \" truncated PDFs.\" }}",
+        "otherOptions": {}
+      },
+      "id": "sf-pdf-slack",
+      "name": "Send PDF Ingestion Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        4200,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Daily at 6 AM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read RAG Index Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read RAG Index Ledger": {
+      "main": [
+        [
+          {
+            "node": "Select Net-New PDF URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Net-New PDF URLs": {
+      "main": [
+        [
+          {
+            "node": "Any New PDF URLs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any New PDF URLs?": {
+      "main": [
+        [
+          {
+            "node": "Extract PDFs via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No PDFs to Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDFs via Apify": {
+      "main": [
+        [
+          {
+            "node": "Parse PDF Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse PDF Results": {
+      "main": [
+        [
+          {
+            "node": "Extraction OK With Chunks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraction OK With Chunks?": {
+      "main": [
+        [
+          {
+            "node": "Hash Document URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append OCR Review Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash Document URL": {
+      "main": [
+        [
+          {
+            "node": "Explode Page-Cited Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Page-Cited Chunks": {
+      "main": [
+        [
+          {
+            "node": "Build Embedding Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Embedding Batches": {
+      "main": [
+        [
+          {
+            "node": "Embed Chunks with OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Chunks with OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Build Vector Upsert Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Vector Upsert Records": {
+      "main": [
+        [
+          {
+            "node": "Upsert Vector Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Vector Batch": {
+      "main": [
+        [
+          {
+            "node": "Confirm Upserts and Build Ledger Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Upserts and Build Ledger Rows": {
+      "main": [
+        [
+          {
+            "node": "Append RAG Index Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append RAG Index Ledger": {
+      "main": [
+        [
+          {
+            "node": "Summarize PDF Ingestion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize PDF Ingestion": {
+      "main": [
+        [
+          {
+            "node": "Send PDF Ingestion Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

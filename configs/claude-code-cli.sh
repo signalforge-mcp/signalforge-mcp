@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Add all 5 SignalForge Streamable HTTP MCP servers to Claude Code CLI.
+# Add all 6 SignalForge Streamable HTTP MCP servers to Claude Code CLI.
 # Requires APIFY_API_TOKEN to be set in your environment.
 set -euo pipefail
 
@@ -23,4 +23,8 @@ claude mcp add --transport http signalforge-b2b-verifier \
 
 claude mcp add --transport http signalforge-shopify-intel \
   https://signalforge-mcp--shopify-store-intel.apify.actor/mcp \
+  --header "Authorization: Bearer ${APIFY_API_TOKEN}"
+
+claude mcp add --transport http signalforge-trust-center \
+  https://signalforge-mcp--b2b-trust-center-mcp.apify.actor/mcp \
   --header "Authorization: Bearer ${APIFY_API_TOKEN}"
