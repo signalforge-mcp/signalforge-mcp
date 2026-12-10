@@ -99,6 +99,7 @@ claude mcp add --transport http signalforge-pdf-markdown \
 ```
 
 ### n8n Workflow Templates
+- [`workflows/n8n-b2b-account-research-ai-agent.json`](./workflows/n8n-b2b-account-research-ai-agent.json) — Autonomous Multi-MCP B2B account research AI Agent (combines B2B Domain Verifier, GEO Auditor & ATS Jobs MCPs with Google Sheets ledger, Slack alerts & Gmail drafts)
 - [`workflows/n8n-ai-labs-salary-monitor.json`](./workflows/n8n-ai-labs-salary-monitor.json) — Daily high-salary AI lab roles monitor across Greenhouse, Lever & Ashby boards
 - [`workflows/n8n-b2b-contact-tech-enricher.json`](./workflows/n8n-b2b-contact-tech-enricher.json) — Batch B2B domain email, tech stack & DACH Impressum enrichment
 - [`workflows/n8n-geo-competitor-monitor.json`](./workflows/n8n-geo-competitor-monitor.json) — Scheduled AI search readiness (GEO) competitor monitor

@@ -1,0 +1,1012 @@
+{
+  "name": "Autonomous B2B Account Research & Outbound Qualification AI Agent (Multi-MCP)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Autonomous B2B Account Research AI Agent (Multi-MCP)\n\nResearches net-new B2B target accounts end-to-end by combining **three live Streamable HTTP MCP servers** inside one n8n AI Agent, enforces strict JSON output, persists a deduplication ledger in Google Sheets, routes by ICP tier, creates human-reviewed Gmail drafts for Hot accounts, and sends one executive HTML digest.\n\n### Quick Setup (4 steps)\n1. Create one **HTTP Bearer-Token** credential (`Authorization: Bearer <APIFY_TOKEN>` — free tier includes $5/mo credit at `console.apify.com/settings/integrations`) and bind it to all three **MCP** tool nodes.\n2. Bind **OpenAI**, **Google Sheets**, **Slack**, and **Gmail** credentials.\n3. Create two tabs in your Google Sheet (`AccountResearchLedger` and `ResearchReviewQueue` — headers listed in Stage 1 & Stage 3 notes) and update **Configure Research Targets & ICP**.\n4. Click **Test workflow** via **Manual Test Trigger** before activating **Daily 9 AM Trigger**.\n\nNote: Gmail creates **drafts** (not auto-sent cold emails) so a human reviews every Hot outreach message before sending.",
+        "height": 420,
+        "width": 580,
+        "color": 4
+      },
+      "id": "sf-agent-note-overview",
+      "name": "Overview & Quick Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 1 — Deduplicate & Guard Costs\nReads `AccountResearchLedger` first, normalizes domains (IDN-safe), skips already-researched accounts, and caps each run to `maxAccountsPerRun` so LLM and MCP credits are never wasted on repeats.\n\n**AccountResearchLedger** columns:\n`domain`, `companyName`, `researchStatus`, `qualificationScore`, `tier`, `primaryEmail`, `techStack`, `geoScore`, `geoGaps`, `activeHiringCount`, `salaryRangeHighlight`, `keyBuyingSignals`, `personalizedSubject`, `recommendedNextStep`, `researchedAt`.\n\nIf the JS task runner disables global `URL`, allow the built-in `url` module via `NODE_FUNCTION_ALLOW_BUILTIN`.",
+        "height": 420,
+        "width": 820,
+        "color": 5
+      },
+      "id": "sf-agent-note-stage1",
+      "name": "Stage 1: Intake & Deduplication",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 2 — Multi-MCP Research AI Agent\nOne native n8n **AI Agent** orchestrates three public Streamable HTTP MCP tools:\n1. **B2B Domain Verifier MCP** (`verify_b2b_domain`) — verifies site reachability, public emails, tech stack, B2B/pricing/hiring signals, and legal entity.\n2. **AI Search GEO Auditor MCP** (`audit_ai_search_readiness`) — audits 0–100 AI search readiness (`llms.txt`, AI crawlers, JSON-LD, SSR) for factual outreach hooks.\n3. **Live ATS Jobs & Salaries MCP** (`search_ats_jobs`) — checks Greenhouse/Lever/Ashby boards for active hiring momentum and disclosed compensation.\n\nIf a site is dead/parked/WAF-blocked, the agent stops immediately without calling extra tools. The **Structured Output Parser** enforces a strict JSON contract, and the **Error Output** branch logs failures safely to `ResearchReviewQueue`.",
+        "height": 420,
+        "width": 840,
+        "color": 6
+      },
+      "id": "sf-agent-note-stage2",
+      "name": "Stage 2: Multi-MCP AI Agent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 3 — Ledger, Tiered Switch & Human-in-the-Loop Drafts\nVerified accounts are written to `AccountResearchLedger` first (idempotent checkpoint) and then routed through a native **Switch** node:\n- **Hot ICP** (`qualificationScore >= minQualificationScore` + verified public email): sends a **Slack** alert AND creates a personalized **Gmail Draft** for human review.\n- **Warm ICP** (`score >= 50`): included in the daily executive digest.\n- **Low Priority** (`score < 50`): logged to the sheet and archived quietly.\n\n**ResearchReviewQueue** columns:\n`domain`, `researchStatus`, `reason`, `researchedAt`.",
+        "height": 420,
+        "width": 1140,
+        "color": 3
+      },
+      "id": "sf-agent-note-stage3",
+      "name": "Stage 3: Ledger & Tier Routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 4 — Executive Daily Digest\nAggregates every verified account from the current run into one ranked HTML summary email via **Gmail**, showing ICP tier, verified contact, GEO score, top AI search gaps, hiring momentum, and recommended next step.",
+        "height": 420,
+        "width": 680,
+        "color": 7
+      },
+      "id": "sf-agent-note-stage4",
+      "name": "Stage 4: Executive Digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "sf-agent-schedule",
+      "name": "Daily 9 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-agent-manual",
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sf-agent-cfg-domains",
+              "name": "targetDomains",
+              "value": "={{ [\"example.com\", \"example.org\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "sf-agent-cfg-tech",
+              "name": "targetTechStack",
+              "value": "={{ [\"hubspot\", \"stripe\", \"nextjs\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "sf-agent-cfg-minscore",
+              "name": "minQualificationScore",
+              "value": 75,
+              "type": "number"
+            },
+            {
+              "id": "sf-agent-cfg-maxaccounts",
+              "name": "maxAccountsPerRun",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "sf-agent-cfg-offer",
+              "name": "senderOffer",
+              "value": "We help B2B SaaS growth teams fix AI Search Readiness (llms.txt, AI crawler access, JSON-LD) and turn organic AI discovery into pipeline.",
+              "type": "string"
+            },
+            {
+              "id": "sf-agent-cfg-sheet",
+              "name": "googleSheetId",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-agent-cfg-slack",
+              "name": "slackChannel",
+              "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+              "type": "string"
+            },
+            {
+              "id": "sf-agent-cfg-email",
+              "name": "digestRecipientEmail",
+              "value": "alerts@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sf-agent-config",
+      "name": "Configure Research Targets & ICP",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        380,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Research Targets & ICP').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "AccountResearchLedger"
+        },
+        "options": {}
+      },
+      "id": "sf-agent-read-ledger",
+      "name": "Read Researched Accounts Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        680,
+        320
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const URL = globalThis.URL ?? require('url').URL;\nfunction normalizeDomain(raw) {\n  if (typeof raw !== 'string' || !raw.trim()) return '';\n  const value = raw.trim();\n  const hasScheme = /^[a-z][a-z\\d+.-]*:/i.test(value) && !/^[^:/?#]+:\\d+(?:[/?#]|$)/.test(value);\n  try {\n    const url = new URL(hasScheme ? value : value.startsWith('//') ? 'https:' + value : 'https://' + value);\n    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';\n    const hostname = url.hostname.replace(/\\.$/, '');\n    if (!hostname || url.port === '0') return '';\n    if (!hostname.startsWith('[') && (hostname.length > 253 || hostname.split('.').some((label) =>\n      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return '';\n    url.hostname = hostname;\n    url.hash = '';\n    const input = /^[\\x00-\\x7f]+$/.test(value) ? value\n      : !hasScheme && !/[/?#]/.test(value) ? url.host : url.href;\n    return { key: url.host, input };\n  } catch {\n    return '';\n  }\n}\nconst cfg = $('Configure Research Targets & ICP').first().json;\nconst limit = Number(cfg.maxAccountsPerRun);\nconst minScore = Number(cfg.minQualificationScore);\nif (!Number.isInteger(limit) || limit < 1 || limit > 25) {\n  throw new Error('Set maxAccountsPerRun from 1 to 25');\n}\nif (!Number.isInteger(minScore) || minScore < 0 || minScore > 100) {\n  throw new Error('Set minQualificationScore from 0 to 100');\n}\nconst seen = new Set($input.all().map(({ json }) => normalizeDomain(json.domain)?.key).filter(Boolean));\nconst accounts = [];\nfor (const raw of cfg.targetDomains) {\n  const parsed = normalizeDomain(raw);\n  if (!parsed || seen.has(parsed.key)) continue;\n  seen.add(parsed.key);\n  accounts.push({\n    hasNewAccounts: true,\n    domain: parsed.key,\n    inputDomain: parsed.input,\n    companySlugGuess: parsed.key.split('.')[0] || parsed.key,\n    targetTechStack: Array.isArray(cfg.targetTechStack) ? cfg.targetTechStack : [],\n    minQualificationScore: minScore,\n    senderOffer: String(cfg.senderOffer || ''),\n  });\n  if (accounts.length === limit) break;\n}\nif (accounts.length === 0) {\n  return [{ json: { hasNewAccounts: false, accountCount: 0 } }];\n}\nreturn accounts.map((account) => ({ json: { ...account, accountCount: accounts.length } }));"
+      },
+      "id": "sf-agent-dedup",
+      "name": "Normalize & Deduplicate Net-New Accounts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-agent-cond-any",
+              "leftValue": "={{ $json.hasNewAccounts === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-agent-if-any",
+      "name": "Any Net-New Accounts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-agent-noop-empty",
+      "name": "No New Accounts Today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": 10
+      },
+      "id": "sf-agent-limit",
+      "name": "Limit Daily Research Batch",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Research this B2B prospect account using your connected MCP tools and return the strict JSON summary.\n\nTarget Domain: {{ $json.domain }}\nCompany Slug Hint (for ATS lookup): {{ $json.companySlugGuess }}\nPreferred Tech Stack: {{ JSON.stringify($json.targetTechStack) }}\nHot ICP Threshold: {{ $json.minQualificationScore }}/100\nOur Value Proposition: {{ $json.senderOffer }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a factual B2B Account Research Analyst. You MUST rely strictly on live tool outputs and NEVER invent emails, scores, tech stack items, or job openings.\n\nTool Execution Policy:\n1. Always call `verify_b2b_domain` first with `{ domain, maxPagesPerDomain: 3, extractImpressum: true }`.\n2. If `verify_b2b_domain` returns `status !== \"ok\"` (e.g., `dns_dead`, `parked`, `http_4xx`, `error_retryable`), STOP immediately without calling other MCP tools and return `researchStatus: \"needs_review\"`, `qualificationScore: 0`, `tier: \"review\"`, explaining the exact status in `recommendedNextStep`.\n3. When `verify_b2b_domain` returns `status === \"ok\"`, call `audit_ai_search_readiness` with `{ domain, checkFullLlmsTxt: true, checkAgentDiscovery: true }` to gather the 0-100 GEO score and concrete AI search gaps.\n4. If `verify_b2b_domain` indicates active hiring (`signals.careersPage === true` or `signals.hiringCountHint > 0`) or strong B2B signals (`signals.b2b === true`), call `search_ats_jobs` with `{ companies: [companySlugHint], maxTotalJobs: 5, onlyWithSalary: false, extractSalary: true }` to check live Greenhouse/Lever/Ashby roles and disclosed compensation.\n\nScoring Rubric (0-100):\n- B2B & commercial signals (b2b, pricingPage, freeTrial): up to 35 pts\n- Verified public contact email present: 20 pts\n- Target tech stack matches: up to 15 pts\n- Actionable AI Search Readiness (GEO) gap (geoScore < 80 or missing llms.txt / JSON-LD): up to 15 pts\n- Active hiring momentum from careers or ATS jobs: up to 15 pts\n\nOutreach Drafting Rules:\n- Draft a concise 3-4 sentence cold email referencing ONLY verified facts from the tools (e.g., specific GEO gap, tech stack, or open roles). Keep tone factual and non-spammy.",
+          "maxIterations": 8
+        }
+      },
+      "id": "sf-agent-core",
+      "name": "B2B Account Research AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        1760,
+        260
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "sf-agent-llm",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1520,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://signalforge-mcp--b2b-domain-verifier-mcp.apify.actor/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "include": "selected",
+        "includeTools": [
+          "verify_b2b_domain"
+        ],
+        "options": {}
+      },
+      "id": "sf-agent-mcp-b2b",
+      "name": "MCP: B2B Domain Verifier",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        1700,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://signalforge-mcp--ai-search-geo-auditor-mcp.apify.actor/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "include": "selected",
+        "includeTools": [
+          "audit_ai_search_readiness"
+        ],
+        "options": {}
+      },
+      "id": "sf-agent-mcp-geo",
+      "name": "MCP: AI Search GEO Auditor",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        1880,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://signalforge-mcp--ats-jobs-scraper-mcp.apify.actor/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "include": "selected",
+        "includeTools": [
+          "search_ats_jobs"
+        ],
+        "options": {}
+      },
+      "id": "sf-agent-mcp-ats",
+      "name": "MCP: Live ATS Jobs & Salaries",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        2060,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"domain\": \"example.com\",\n  \"companyName\": \"Example Corp\",\n  \"researchStatus\": \"ok\",\n  \"qualificationScore\": 84,\n  \"tier\": \"hot\",\n  \"primaryEmail\": \"sales@example.com\",\n  \"techStack\": [\"hubspot\", \"stripe\", \"nextjs\"],\n  \"geoScore\": 62,\n  \"geoGaps\": [\"llms_txt_missing\", \"missing_json_ld\"],\n  \"activeHiringCount\": 4,\n  \"salaryRangeHighlight\": \"$180k-$230k USD (Senior Engineer)\",\n  \"keyBuyingSignals\": [\"B2B pricing page\", \"Uses HubSpot + Stripe\", \"Hiring engineers\"],\n  \"personalizedSubject\": \"Quick note on Example Corp's AI search readiness\",\n  \"personalizedEmailDraft\": \"Hi team, noticed Example Corp is hiring engineers while running HubSpot and Next.js, but example.com currently has no llms.txt or homepage JSON-LD (62/100 GEO score). Happy to share the 2-minute fix list.\",\n  \"recommendedNextStep\": \"Review Gmail draft and send to sales@example.com\"\n}"
+      },
+      "id": "sf-agent-parser",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        2240,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Configure Research Targets & ICP').first().json;\nconst minScore = Number(cfg.minQualificationScore) || 75;\nconst outputs = $input.all();\nconst isValidEmail = (value) => {\n  const parts = value.split('@');\n  return parts.length === 2 && parts[0].length > 0 && !/\\s/.test(value) && /^[a-z0-9.-]+\\.[a-z]{2,}$/i.test(parts[1]);\n};\nconst researchedAt = new Date().toISOString();\n\nreturn outputs.map((item, idx) => {\n  let source = {};\n  try { source = $('Limit Daily Research Batch').itemMatching(idx)?.json || {}; } catch {}\n  const raw = item.json?.output && typeof item.json.output === 'object' ? item.json.output : (item.json || {});\n  const domain = String(source.domain || raw.domain || '').trim().toLowerCase();\n  const status = raw.researchStatus === 'ok' ? 'ok' : 'needs_review';\n  const score = status === 'ok'\n    ? Math.max(0, Math.min(100, Math.round(Number(raw.qualificationScore) || 0)))\n    : 0;\n  const rawEmail = typeof raw.primaryEmail === 'string' ? raw.primaryEmail.trim().toLowerCase() : '';\n  const primaryEmail = isValidEmail(rawEmail) ? rawEmail : '';\n  const tier = status !== 'ok' ? 'review'\n    : score >= minScore && primaryEmail ? 'hot'\n    : score >= 50 ? 'warm'\n    : 'low';\n  const list = (value) => Array.isArray(value) ? value.map((v) => String(v).trim()).filter(Boolean) : [];\n  const geoScore = raw.geoScore === null || raw.geoScore === undefined || raw.geoScore === ''\n    ? null : Math.max(0, Math.min(100, Math.round(Number(raw.geoScore))));\n\n  return {\n    json: {\n      domain,\n      companyName: String(raw.companyName || domain).slice(0, 120),\n      researchStatus: status,\n      qualificationScore: score,\n      tier,\n      primaryEmail,\n      techStack: list(raw.techStack).join(', '),\n      geoScore: Number.isFinite(geoScore) ? geoScore : '',\n      geoGaps: list(raw.geoGaps).join('; '),\n      activeHiringCount: Math.max(0, Math.round(Number(raw.activeHiringCount) || 0)),\n      salaryRangeHighlight: String(raw.salaryRangeHighlight || '').slice(0, 160),\n      keyBuyingSignals: list(raw.keyBuyingSignals).join('; '),\n      personalizedSubject: String(raw.personalizedSubject || ('AI search & growth notes for ' + domain)).slice(0, 180),\n      personalizedEmailDraft: String(raw.personalizedEmailDraft || '').slice(0, 2000),\n      recommendedNextStep: String(raw.recommendedNextStep || (status === 'ok' ? 'Review in digest' : 'Inspect domain status manually')).slice(0, 240),\n      reason: status === 'ok' ? '' : String(raw.recommendedNextStep || 'Domain unreachable, parked, or gated'),\n      researchedAt,\n    },\n  };\n});"
+      },
+      "id": "sf-agent-flatten",
+      "name": "Validate & Flatten Agent Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sf-agent-cond-ok",
+              "leftValue": "={{ $json.researchStatus === \"ok\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sf-agent-if-ok",
+      "name": "Research Verified OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2380,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Research Targets & ICP').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "AccountResearchLedger"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"\" }}",
+            "companyName": "={{ $json.companyName ?? \"\" }}",
+            "researchStatus": "={{ $json.researchStatus ?? \"\" }}",
+            "qualificationScore": "={{ $json.qualificationScore ?? \"\" }}",
+            "tier": "={{ $json.tier ?? \"\" }}",
+            "primaryEmail": "={{ $json.primaryEmail ?? \"\" }}",
+            "techStack": "={{ $json.techStack ?? \"\" }}",
+            "geoScore": "={{ $json.geoScore ?? \"\" }}",
+            "geoGaps": "={{ $json.geoGaps ?? \"\" }}",
+            "activeHiringCount": "={{ $json.activeHiringCount ?? \"\" }}",
+            "salaryRangeHighlight": "={{ $json.salaryRangeHighlight ?? \"\" }}",
+            "keyBuyingSignals": "={{ $json.keyBuyingSignals ?? \"\" }}",
+            "personalizedSubject": "={{ $json.personalizedSubject ?? \"\" }}",
+            "recommendedNextStep": "={{ $json.recommendedNextStep ?? \"\" }}",
+            "researchedAt": "={{ $json.researchedAt ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "domain", "displayName": "domain", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "companyName", "displayName": "companyName", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "researchStatus", "displayName": "researchStatus", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "qualificationScore", "displayName": "qualificationScore", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "tier", "displayName": "tier", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "primaryEmail", "displayName": "primaryEmail", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "techStack", "displayName": "techStack", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "geoScore", "displayName": "geoScore", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "geoGaps", "displayName": "geoGaps", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "activeHiringCount", "displayName": "activeHiringCount", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "salaryRangeHighlight", "displayName": "salaryRangeHighlight", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "keyBuyingSignals", "displayName": "keyBuyingSignals", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "personalizedSubject", "displayName": "personalizedSubject", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "recommendedNextStep", "displayName": "recommendedNextStep", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "researchedAt", "displayName": "researchedAt", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true }
+          ]
+        }
+      },
+      "id": "sf-agent-append-ledger",
+      "name": "Append Account Research Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2640,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Research Targets & ICP').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ResearchReviewQueue"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain ?? \"unknown\" }}",
+            "researchStatus": "={{ $json.researchStatus ?? \"agent_error\" }}",
+            "reason": "={{ $json.reason ?? $json.message ?? \"Research step failed or returned non-ok status\" }}",
+            "researchedAt": "={{ $json.researchedAt ?? new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "domain", "displayName": "domain", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "researchStatus", "displayName": "researchStatus", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "reason", "displayName": "reason", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "researchedAt", "displayName": "researchedAt", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true }
+          ]
+        }
+      },
+      "id": "sf-agent-append-review",
+      "name": "Log Failed Research to Review Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2640,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Validate & Flatten Agent Output').all().filter(({ json }) => json.researchStatus === 'ok');"
+      },
+      "id": "sf-agent-select-verified",
+      "name": "Select Verified Accounts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sf-agent-tier-hot",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot ICP"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sf-agent-tier-warm",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm ICP"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "allMatchingOutputs": false
+        }
+      },
+      "id": "sf-agent-switch",
+      "name": "Route Account by ICP Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Configure Research Targets & ICP').first().json.slackChannel }}"
+        },
+        "text": "={{ \"*Hot B2B Account: \" + $json.companyName + \"* (\" + $json.domain + \") — *\" + $json.qualificationScore + \"/100*\\n• *Verified Email:* \" + $json.primaryEmail + \"\\n• *GEO Score:* \" + ($json.geoScore !== \"\" ? $json.geoScore + \"/100\" : \"n/a\") + ($json.geoGaps ? \" (\" + $json.geoGaps + \")\" : \"\") + \"\\n• *Tech Stack:* \" + ($json.techStack || \"n/a\") + \"\\n• *Active Hiring:* \" + $json.activeHiringCount + ($json.salaryRangeHighlight ? \" — \" + $json.salaryRangeHighlight : \"\") + \"\\n• *Next Step:* \" + $json.recommendedNextStep + \" (Gmail draft ready)\" }}",
+        "otherOptions": {}
+      },
+      "id": "sf-agent-slack",
+      "name": "Send Hot Account Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        3380,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.personalizedSubject }}",
+        "emailType": "text",
+        "message": "={{ $json.personalizedEmailDraft }}",
+        "options": {
+          "sendTo": "={{ $json.primaryEmail }}"
+        }
+      },
+      "id": "sf-agent-gmail-draft",
+      "name": "Create Personalized Gmail Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3380,
+        240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "sf-agent-warm-noop",
+      "name": "Queue Warm Account for Digest",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3380,
+        400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "sf-agent-low-noop",
+      "name": "Archive Low-Fit Account",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3380,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "accounts",
+        "options": {}
+      },
+      "id": "sf-agent-aggregate",
+      "name": "Aggregate Researched Accounts",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        3660,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const accounts = ($input.first().json.accounts || [])\n  .slice()\n  .sort((a, b) => (b.qualificationScore - a.qualificationScore) || String(a.domain).localeCompare(String(b.domain)));\nconst esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) =>\n  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nconst hotCount = accounts.filter((a) => a.tier === 'hot').length;\nconst rows = accounts.map((a) => `\n  <tr>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\"><strong>${esc(a.tier).toUpperCase()}</strong> (${esc(a.qualificationScore)}/100)</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\"><strong>${esc(a.companyName)}</strong><br/>${esc(a.domain)}</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\">${esc(a.primaryEmail || 'none')}</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\">${a.geoScore !== '' ? esc(a.geoScore) + '/100' : 'n/a'}<br/><small>${esc(a.geoGaps || 'no gaps')}</small></td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\">${esc(a.activeHiringCount)} open${a.salaryRangeHighlight ? '<br/><small>' + esc(a.salaryRangeHighlight) + '</small>' : ''}</td>\n    <td style=\"padding:8px;border-bottom:1px solid #e5e7eb;\">${esc(a.recommendedNextStep)}</td>\n  </tr>\n`).join('');\n\nconst htmlBody = `\n  <div style=\"font-family:Arial,sans-serif;max-width:920px;\">\n    <h2>B2B Account Research Digest (${accounts.length} Verified · ${hotCount} Hot ICP)</h2>\n    <p>Researched autonomously via live Domain, AI Search GEO, and ATS Hiring MCP tools. Gmail drafts have been prepared for Hot accounts.</p>\n    <table style=\"width:100%;border-collapse:collapse;font-size:14px;\">\n      <thead>\n        <tr style=\"background:#f3f4f6;text-align:left;\">\n          <th style=\"padding:8px;\">ICP Tier</th>\n          <th style=\"padding:8px;\">Account</th>\n          <th style=\"padding:8px;\">Public Email</th>\n          <th style=\"padding:8px;\">GEO Score & Gaps</th>\n          <th style=\"padding:8px;\">Hiring Momentum</th>\n          <th style=\"padding:8px;\">Next Step</th>\n        </tr>\n      </thead>\n      <tbody>${rows}</tbody>\n    </table>\n  </div>\n`;\n\nreturn [{\n  json: {\n    subject: '[B2B Research Agent] ' + accounts.length + ' accounts (' + hotCount + ' Hot ICP)',\n    htmlBody,\n    accountCount: accounts.length,\n    hotCount,\n  },\n}];"
+      },
+      "id": "sf-agent-build-digest",
+      "name": "Build Executive HTML Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3900,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Configure Research Targets & ICP').first().json.digestRecipientEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.htmlBody }}",
+        "options": {}
+      },
+      "id": "sf-agent-gmail-digest",
+      "name": "Send Executive Research Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        4160,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 9 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configure Research Targets & ICP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configure Research Targets & ICP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Research Targets & ICP": {
+      "main": [
+        [
+          {
+            "node": "Read Researched Accounts Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Researched Accounts Ledger": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Deduplicate Net-New Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Deduplicate Net-New Accounts": {
+      "main": [
+        [
+          {
+            "node": "Any Net-New Accounts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Net-New Accounts?": {
+      "main": [
+        [
+          {
+            "node": "Limit Daily Research Batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No New Accounts Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit Daily Research Batch": {
+      "main": [
+        [
+          {
+            "node": "B2B Account Research AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "B2B Account Research AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: B2B Domain Verifier": {
+      "ai_tool": [
+        [
+          {
+            "node": "B2B Account Research AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: AI Search GEO Auditor": {
+      "ai_tool": [
+        [
+          {
+            "node": "B2B Account Research AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Live ATS Jobs & Salaries": {
+      "ai_tool": [
+        [
+          {
+            "node": "B2B Account Research AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "B2B Account Research AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B2B Account Research AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Validate & Flatten Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failed Research to Review Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Flatten Agent Output": {
+      "main": [
+        [
+          {
+            "node": "Research Verified OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Verified OK?": {
+      "main": [
+        [
+          {
+            "node": "Append Account Research Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failed Research to Review Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Account Research Ledger": {
+      "main": [
+        [
+          {
+            "node": "Select Verified Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Verified Accounts": {
+      "main": [
+        [
+          {
+            "node": "Route Account by ICP Tier",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aggregate Researched Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Account by ICP Tier": {
+      "main": [
+        [
+          {
+            "node": "Send Hot Account Slack Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create Personalized Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Queue Warm Account for Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Archive Low-Fit Account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Researched Accounts": {
+      "main": [
+        [
+          {
+            "node": "Build Executive HTML Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Executive HTML Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Executive Research Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

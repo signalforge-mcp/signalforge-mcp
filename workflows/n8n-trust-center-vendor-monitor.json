@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Setup\nBind Apify HTTP Header Auth (Authorization: Bearer <APIFY_TOKEN>), Google Sheets, Slack and Gmail credentials. Replace the example domains, spreadsheet ID, Slack channel ID and recipient in Config. Submit up to 50 targets per run. Run manually before enabling the Monday schedule in the workflow timezone. Run one execution at a time.\n\nIf the JS runner does not expose URL, allow the built-in url module with NODE_FUNCTION_ALLOW_BUILTIN on the runner.\n\nThe Apify Store listing is pending. Use after you have access to the Actor.",
+        "content": "## Setup\nBind Apify HTTP Header Auth (Authorization: Bearer <APIFY_TOKEN>), Google Sheets, Slack and Gmail credentials. Replace the example domains, spreadsheet ID, Slack channel ID and recipient in Config. Submit up to 50 targets per run. Run manually before enabling the Monday schedule in the workflow timezone. Run one execution at a time.\n\nIf the JS runner does not expose URL, allow the built-in url module with NODE_FUNCTION_ALLOW_BUILTIN on the runner.",
         "height": 400,
         "width": 530,
         "color": 4
