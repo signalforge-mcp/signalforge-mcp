@@ -281,13 +281,14 @@
         "hasOutputParser": true,
         "options": {
           "systemMessage": "You are a factual B2B Account Research Analyst. You MUST rely strictly on live tool outputs and NEVER invent emails, scores, tech stack items, or job openings.\n\nTool Execution Policy:\n1. Always call `verify_b2b_domain` first with `{ domain, maxPagesPerDomain: 3, extractImpressum: true }`.\n2. If `verify_b2b_domain` returns `status !== \"ok\"` (e.g., `dns_dead`, `parked`, `http_4xx`, `error_retryable`), STOP immediately without calling other MCP tools and return `researchStatus: \"needs_review\"`, `qualificationScore: 0`, `tier: \"review\"`, explaining the exact status in `recommendedNextStep`.\n3. When `verify_b2b_domain` returns `status === \"ok\"`, call `audit_ai_search_readiness` with `{ domain, checkFullLlmsTxt: true, checkAgentDiscovery: true }` to gather the 0-100 GEO score and concrete AI search gaps.\n4. If `verify_b2b_domain` indicates active hiring (`signals.careersPage === true` or `signals.hiringCountHint > 0`) or strong B2B signals (`signals.b2b === true`), call `search_ats_jobs` with `{ companies: [companySlugHint], maxTotalJobs: 5, onlyWithSalary: false, extractSalary: true }` to check live Greenhouse/Lever/Ashby roles and disclosed compensation.\n\nScoring Rubric (0-100):\n- B2B & commercial signals (b2b, pricingPage, freeTrial): up to 35 pts\n- Verified public contact email present: 20 pts\n- Target tech stack matches: up to 15 pts\n- Actionable AI Search Readiness (GEO) gap (geoScore < 80 or missing llms.txt / JSON-LD): up to 15 pts\n- Active hiring momentum from careers or ATS jobs: up to 15 pts\n\nOutreach Drafting Rules:\n- Draft a concise 3-4 sentence cold email referencing ONLY verified facts from the tools (e.g., specific GEO gap, tech stack, or open roles). Keep tone factual and non-spammy.",
-          "maxIterations": 8
+          "maxIterations": 8,
+          "enableStreaming": false
         }
       },
       "id": "sf-agent-core",
       "name": "B2B Account Research AI Agent",
       "type": "@n8n/n8n-nodes-langchain.agent",
-      "typeVersion": 1.9,
+      "typeVersion": 3.1,
       "position": [
         1760,
         260
@@ -328,7 +329,7 @@
       "id": "sf-agent-mcp-b2b",
       "name": "MCP: B2B Domain Verifier",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
-      "typeVersion": 1.2,
+      "typeVersion": 1.4,
       "position": [
         1700,
         560
@@ -348,7 +349,7 @@
       "id": "sf-agent-mcp-geo",
       "name": "MCP: AI Search GEO Auditor",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
-      "typeVersion": 1.2,
+      "typeVersion": 1.4,
       "position": [
         1880,
         560
@@ -368,7 +369,7 @@
       "id": "sf-agent-mcp-ats",
       "name": "MCP: Live ATS Jobs & Salaries",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
-      "typeVersion": 1.2,
+      "typeVersion": 1.4,
       "position": [
         2060,
         560
@@ -381,7 +382,7 @@
       "id": "sf-agent-parser",
       "name": "Structured Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
-      "typeVersion": 1.2,
+      "typeVersion": 1.3,
       "position": [
         2240,
         560
